@@ -79,6 +79,7 @@ export function Sidebar({
     ).length,
     openDeps = state.dependencies.filter(openDependency).length;
   return (
+    <>
     <aside
       ref={sidebarRef}
       inert={smallScreen && !mobile}
@@ -88,21 +89,6 @@ export function Sidebar({
       aria-label="Workspace navigation"
       className={"sidebar " + (mobile ? "mobile-open" : "")}
     >
-      {!smallScreen && (
-        <button
-          className="sidebar-toggle"
-          onClick={onToggleCollapsed}
-          aria-expanded={!collapsed}
-          aria-label={collapsed ? "Expand navigation" : "Collapse navigation"}
-          title={(collapsed ? "Expand" : "Collapse") + " navigation (Ctrl+B)"}
-        >
-          {collapsed ? (
-            <PanelLeftOpen size={15} />
-          ) : (
-            <PanelLeftClose size={15} />
-          )}
-        </button>
-      )}
       <div className="sidebar-header">
         {smallScreen && (
           <button
@@ -197,5 +183,17 @@ export function Sidebar({
         </div>
       </div>
     </aside>
+    {!smallScreen && (
+      <button
+        className="sidebar-toggle"
+        onClick={onToggleCollapsed}
+        aria-expanded={!collapsed}
+        aria-label={collapsed ? "Expand navigation" : "Collapse navigation"}
+        title={(collapsed ? "Expand" : "Collapse") + " navigation (Ctrl+B)"}
+      >
+        {collapsed ? <PanelLeftOpen size={15} /> : <PanelLeftClose size={15} />}
+      </button>
+    )}
+    </>
   );
 }

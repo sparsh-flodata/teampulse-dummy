@@ -53,6 +53,10 @@ a:hover {
 .sidebar-header > .brand {
   margin-bottom: 16px;
 }
+/* The mark keeps its size when the text collapses */
+.brand-mark {
+  flex: 0 0 34px;
+}
 .sidebar-label {
   font-size: var(--text-9);
   font-weight: var(--weight-medium);
