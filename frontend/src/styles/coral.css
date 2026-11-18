@@ -60,6 +60,11 @@ a:hover {
   padding: 0 4px;
   margin-bottom: 6px;
 }
+/* "Workspace" heading: breathing room above and below */
+.sidebar-scroll > .sidebar-label {
+  padding: 14px 4px 10px;
+  margin: 0;
+}
 .sidebar nav,
 .sidebar-projects {
   gap: 0;
