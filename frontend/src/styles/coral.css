@@ -36,13 +36,19 @@ a:hover {
 }
 
 /* ---------- Sidebar ---------- */
-.sidebar,
+/* One sheet: header, navigation, projects and footer share the sidebar
+ * surface. Sections are divided by hairlines, not by cards. Only the
+ * workspace switch, the active row and Settings carry containers. */
+.sidebar {
+  background: var(--color-paper-2);
+  border-right: 1px solid var(--color-rule);
+}
 .sidebar-header,
 .sidebar-footer {
-  background: var(--color-paper-2);
+  background: transparent;
 }
-.sidebar {
-  border-right: 1px solid var(--color-rule);
+.sidebar-header {
+  border-bottom: 1px solid var(--color-rule);
 }
 .sidebar-header > .brand {
   margin-bottom: 16px;
@@ -63,25 +69,21 @@ a:hover {
 .sidebar nav,
 .sidebar-projects {
   gap: 0;
-  border-radius: var(--radius-8);
-  background: var(--color-cotton);
-  box-shadow: var(--shadow-card);
-  overflow: hidden;
+  background: none;
+  box-shadow: none;
+  border-radius: 0;
+  overflow: visible;
 }
 .sidebar nav {
   display: flex;
   flex-direction: column;
+  gap: 2px;
 }
 .sidebar nav > button,
 .sidebar-projects > button {
-  border-radius: 0;
-  min-height: 38px;
-  padding: 9px 12px;
-}
-.sidebar nav > button + button,
-.sidebar-projects > button + button,
-.sidebar-projects > .sidebar-label + button {
-  border-top: 1px solid var(--color-rule);
+  border-radius: var(--radius-6);
+  min-height: 36px;
+  padding: 8px 10px;
 }
 .sidebar nav > button:hover,
 .sidebar-projects > button:hover {
@@ -89,15 +91,16 @@ a:hover {
   color: var(--color-ink);
 }
 .sidebar nav > button.active {
-  background: var(--color-paper-2);
+  background: var(--color-cotton);
+  box-shadow: var(--shadow-card);
   color: var(--color-ink);
   font-weight: var(--weight-semibold);
 }
 .sidebar nav > button.active:before {
   left: 0;
-  height: 100%;
+  height: 60%;
   width: 3px;
-  border-radius: 0;
+  border-radius: 0 3px 3px 0;
   background: var(--color-ink);
 }
 .sidebar nav b,
@@ -122,12 +125,14 @@ a:hover {
 }
 .sidebar-scroll .sidebar-projects {
   margin-top: 14px;
+  padding-top: 14px;
+  border-top: 1px solid var(--color-rule);
 }
 .sidebar-projects .sidebar-label {
-  margin: 0;
-  padding: 8px 8px 8px 12px;
-  background: var(--color-paper);
-  border-bottom: 1px solid var(--color-rule);
+  margin: 0 0 4px;
+  padding: 0 10px;
+  background: none;
+  border-bottom: 0;
 }
 .nav-scroll-end {
   padding: 14px 6px 12px;
@@ -334,13 +339,6 @@ textarea:focus {
   }
 }
 
-/* Sidebar projects: one hairline under the label, none doubled */
-.sidebar-scroll .sidebar-projects .sidebar-label {
-  margin: 0;
-}
-.sidebar-projects > .sidebar-label + button {
-  border-top: 0;
-}
 
 /* Work tables: status and health badges stack in the status cell */
 .work-table .health-badge {
