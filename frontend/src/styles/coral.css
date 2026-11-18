@@ -53,12 +53,6 @@ a:hover {
 .sidebar-header > .brand {
   margin-bottom: 16px;
 }
-.sidebar-header .workspace-switch {
-  margin-bottom: 14px;
-  border: 0;
-  background: var(--color-cotton);
-  box-shadow: var(--shadow-card);
-}
 .sidebar-label {
   font-size: var(--text-9);
   font-weight: var(--weight-medium);

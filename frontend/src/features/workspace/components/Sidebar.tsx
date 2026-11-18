@@ -15,7 +15,6 @@ import {
   Settings,
   LogOut,
   X,
-  ChevronDown,
   Plus,
   Milestone,
   PanelLeftClose,
@@ -115,16 +114,6 @@ export function Sidebar({
           </button>
         )}
         <Logo />
-        <div className="workspace-switch">
-          <div className="workspace-avatar">
-            F<span />
-          </div>
-          <div>
-            <strong>FloData Analytics</strong>
-            <small>Sample team workspace</small>
-          </div>
-          <ChevronDown size={15} />
-        </div>
       </div>
       <div
         className="sidebar-scroll"
