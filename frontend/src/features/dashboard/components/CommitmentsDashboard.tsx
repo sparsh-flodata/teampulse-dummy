@@ -12,10 +12,9 @@ import {
   Flag,
   FolderKanban,
 } from "lucide-react";
-import { Avatar, Badge, Empty, healthTone } from "@/components/ui";
+import { Avatar, Empty } from "@/components/ui";
 import { MultiFilter } from "@/components/ui/MultiFilter";
 import { isManager } from "@/features/workspace/domain";
-import { dateLabel } from "@/lib/format";
 import { showToast } from "@/lib/ui-store";
 import { DependencyCard } from "@/features/work/components/DependencyCard";
 import { motion } from "motion/react";
@@ -426,124 +425,6 @@ export function CommitmentsDashboard({ view }: { view: CommitmentsView }) {
         </div>
         {view === "Overview" && (
           <aside className="overview-aside">
-            <motion.section {...scrollProps} className="panel focus-panel">
-              <div className="panel-heading">
-                <div>
-                  <h2>Today’s focus</h2>
-                  <p>{dateLabel(state.today)}, from recorded work.</p>
-                </div>
-              </div>
-              <ul className="focus-list">
-                <li
-                  className={
-                    "focus-item " +
-                    (risk.length
-                      ? risk[0].health === "Overdue"
-                        ? "tone-red"
-                        : "tone-amber"
-                      : "tone-green")
-                  }
-                >
-                  <div className="focus-main">
-                    <Badge
-                      value={risk.length ? risk[0].health : "No delivery risks"}
-                      tone={risk.length ? healthTone(risk[0].tone) : "green"}
-                    />
-                    <strong>
-                      {risk.length ? risk[0].title : "Delivery is on track"}
-                    </strong>
-                    <p>
-                      {risk.length
-                        ? risk[0].health === "Overdue"
-                          ? "Past its expected date. Confirm what changed before adjusting the plan."
-                          : "Needs a progress check from its assignee."
-                        : "No delivery exceptions are recorded. Keep confirmations up to date."}
-                    </p>
-                  </div>
-                  {risk.length > 0 && (
-                    <button
-                      className="button small"
-                      onClick={() => openWork(risk[0].id)}
-                    >
-                      Open
-                    </button>
-                  )}
-                </li>
-                <li
-                  className={
-                    "focus-item " + (deps.length ? "tone-amber" : "tone-green")
-                  }
-                >
-                  <div className="focus-main">
-                    <Badge
-                      value={deps.length ? "Waiting" : "Nothing blocked"}
-                      tone={deps.length ? "amber" : "green"}
-                    />
-                    <strong>
-                      {deps.length
-                        ? deps[0].deliverable
-                        : "No open dependencies"}
-                    </strong>
-                    <p>
-                      {deps.length
-                        ? `${
-                            state.directory
-                              .find((p) => p.id === deps[0].owner_id)
-                              ?.name.split(" ")[0] ?? "Someone"
-                          } is delivering it. Shared work is waiting.`
-                        : "Nothing is waiting on anyone."}
-                    </p>
-                  </div>
-                  {deps.length > 0 && (
-                    <button
-                      className="button small"
-                      onClick={() => openWork(deps[0].work_item_id)}
-                    >
-                      Open
-                    </button>
-                  )}
-                </li>
-                <li
-                  className={
-                    "focus-item " +
-                    (available.length ? "tone-green" : "tone-neutral")
-                  }
-                >
-                  <div className="focus-main">
-                    <Badge
-                      value={
-                        available.length ? "Room to help" : "Capacity unknown"
-                      }
-                      tone={available.length ? "green" : "neutral"}
-                    />
-                    <strong>
-                      {available.length
-                        ? `${available[0].name} has ${available[0].capacity.available}h free`
-                        : "Confirm availability"}
-                    </strong>
-                    <p>
-                      {available.length
-                        ? "Confirmed room in the next five workdays. Check skills before assigning."
-                        : "Ask teammates to confirm their availability before assigning more work."}
-                    </p>
-                  </div>
-                  <button
-                    className="button small"
-                    onClick={() => nav.go("Team & capacity")}
-                  >
-                    Team
-                  </button>
-                </li>
-              </ul>
-              <div className="panel-footer focus-footer">
-                <button
-                  className="text-button"
-                  onClick={() => nav.go("AI chat")}
-                >
-                  Ask the assistant to plan
-                </button>
-              </div>
-            </motion.section>
             <motion.section {...scrollProps} className="panel team-snapshot">
               <div className="panel-heading">
                 <h2>Team at a glance</h2>
