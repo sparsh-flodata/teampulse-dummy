@@ -12,22 +12,27 @@
    sidebar's width transition, so it stays stuck to the edge when collapsed. */
 .sidebar-toggle {
   position: fixed;
-  /* Vertically centred on the 58px top bar, with its surface and rule */
-  top: 11px;
+  /* A diamond: a square turned 45deg. Its ~42px diagonal is vertically
+     centred on the 58px top bar, with its surface and rule. */
+  top: 14px;
   left: 224px;
-  transform: translateX(-50%);
+  transform: translateX(-50%) rotate(45deg);
   transition: left 0.3s cubic-bezier(0.22, 1, 0.36, 1);
   z-index: 36;
   display: grid;
   place-items: center;
-  width: 36px;
-  height: 36px;
+  width: 30px;
+  height: 30px;
   padding: 0;
   border-radius: 0;
   border: 1px solid var(--color-rule);
   background: color-mix(in oklab, var(--color-paper) 92%, transparent);
   color: oklch(40% 0.01 40);
   cursor: pointer;
+}
+/* Keep the icon upright inside the turned square */
+.sidebar-toggle > svg {
+  transform: rotate(-45deg);
 }
 .sidebar-toggle:hover {
   color: var(--color-brand);
