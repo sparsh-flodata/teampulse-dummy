@@ -30,6 +30,7 @@ import {
   usePageReveal,
 } from "@/lib/motion";
 import { AccountMenu } from "@/features/auth/components/AccountMenu";
+import { ChatDock } from "@/features/chat/components/ChatDock";
 import { ModalHost } from "./ModalHost";
 import { stateQuery } from "../api";
 import { isManager } from "../domain";
@@ -297,78 +298,84 @@ export function AppShell() {
             }
             transition={{ duration: BREATH_OUT_MS / 1000, ease: "easeOut" }}
           >
-            <div className="page-heading">
-              <div>
-                <div className="heading-eyebrow">
-                  {view === "Overview" ? (
-                    <>
-                      <Sun size={15} />
-                      Your team, in sync
-                    </>
-                  ) : (
-                    "FloData workspace"
+            {view !== "AI chat" && (
+              <div className="page-heading">
+                <div>
+                  <div className="heading-eyebrow">
+                    {view === "Overview" ? (
+                      <>
+                        <Sun size={15} />
+                        Your team, in sync
+                      </>
+                    ) : (
+                      "FloData workspace"
+                    )}
+                  </div>
+                  <h1>
+                    {view === "Overview" ? greeting(me.name) : ""}
+                    <span className="greeting-dot">
+                      {view === "Overview" ? "." : ""}
+                    </span>
+                    {view !== "Overview" &&
+                      (view === "Profile"
+                        ? state.directory.find((p) => p.id === Number(personId))
+                            ?.name || "Individual profile"
+                        : view === "Project"
+                          ? state.projects.find(
+                              (p) => p.id === Number(projectId),
+                            )?.name || "Project"
+                          : view)}
+                  </h1>
+                  <p>{descriptions[view]}</p>
+                </div>
+                <div className="heading-actions">
+                  <span className="today-label">
+                    <CalendarDays size={15} />
+                    {new Date(state.today + "T12:00:00").toLocaleDateString(
+                      "en-IN",
+                      {
+                        weekday: "short",
+                        day: "numeric",
+                        month: "short",
+                        year: "numeric",
+                      },
+                    )}
+                  </span>
+                  {[
+                    "Overview",
+                    "My work",
+                    "All commitments",
+                    "Project",
+                  ].includes(view) && (
+                    <button
+                      className="button primary"
+                      onClick={() => nav.openCreate("work")}
+                    >
+                      <Plus size={16} />
+                      New commitment
+                    </button>
+                  )}
+                  {view === "Projects" && manager && (
+                    <button
+                      className="button primary"
+                      onClick={() => nav.openCreate("project")}
+                    >
+                      <Plus size={16} />
+                      New project
+                    </button>
+                  )}
+                  {view === "Team & capacity" && manager && (
+                    <button
+                      className="button primary"
+                      onClick={() => nav.openCreate("employee")}
+                    >
+                      <Plus size={16} />
+                      Add teammate
+                    </button>
                   )}
                 </div>
-                <h1>
-                  {view === "Overview" ? greeting(me.name) : ""}
-                  <span className="greeting-dot">
-                    {view === "Overview" ? "." : ""}
-                  </span>
-                  {view !== "Overview" &&
-                    (view === "Profile"
-                      ? state.directory.find((p) => p.id === Number(personId))
-                          ?.name || "Individual profile"
-                      : view === "Project"
-                        ? state.projects.find((p) => p.id === Number(projectId))
-                            ?.name || "Project"
-                        : view)}
-                </h1>
-                <p>{descriptions[view]}</p>
               </div>
-              <div className="heading-actions">
-                <span className="today-label">
-                  <CalendarDays size={15} />
-                  {new Date(state.today + "T12:00:00").toLocaleDateString(
-                    "en-IN",
-                    {
-                      weekday: "short",
-                      day: "numeric",
-                      month: "short",
-                      year: "numeric",
-                    },
-                  )}
-                </span>
-                {["Overview", "My work", "All commitments", "Project"].includes(
-                  view,
-                ) && (
-                  <button
-                    className="button primary"
-                    onClick={() => nav.openCreate("work")}
-                  >
-                    <Plus size={16} />
-                    New commitment
-                  </button>
-                )}
-                {view === "Projects" && manager && (
-                  <button
-                    className="button primary"
-                    onClick={() => nav.openCreate("project")}
-                  >
-                    <Plus size={16} />
-                    New project
-                  </button>
-                )}
-                {view === "Team & capacity" && manager && (
-                  <button
-                    className="button primary"
-                    onClick={() => nav.openCreate("employee")}
-                  >
-                    <Plus size={16} />
-                    Add teammate
-                  </button>
-                )}
-              </div>
-            </div>
+            )}
             {view === "Overview" && (
               <div className="workspace-context">
                 <div className="context-tabs">
@@ -448,6 +455,7 @@ export function AppShell() {
           />
         )}
         {accountsOpen && <AccountMenu onClose={() => setAccountsOpen(false)} />}
+        {view !== "AI chat" && <ChatDock />}
         <Toast />
       </div>
     </MotionProvider>

@@ -1,0 +1,163 @@
+/* Full /chat page: no page heading; update list on the left, conversation on the right. */
+@media (min-width: 1001px) {
+  .chat-page .chat-workspace {
+    grid-template-columns: 320px minmax(0, 1fr);
+    height: calc(100dvh - 120px);
+  }
+  .chat-page .coord-updates {
+    order: -1;
+  }
+}
+
+/* Quick-access launcher, shown on every page except /chat. */
+.chat-dock-launcher {
+  position: fixed;
+  right: 20px;
+  bottom: 20px;
+  z-index: 60;
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 10px 16px;
+  border: 1px solid var(--color-border);
+  border-radius: 999px;
+  background: var(--color-surface);
+  box-shadow: var(--shadow-card);
+  color: inherit;
+  font: inherit;
+  font-weight: var(--weight-semibold);
+  cursor: pointer;
+}
+
+/* Floating window, anchored bottom-right. Size is set by --dock-w / --dock-h. */
+.chat-dock {
+  position: fixed;
+  right: 20px;
+  bottom: 20px;
+  z-index: 60;
+  display: flex;
+  flex-direction: column;
+  width: var(--dock-w, 380px);
+  height: var(--dock-h, 520px);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-9);
+  background: var(--color-surface);
+  box-shadow: var(--shadow-card);
+}
+.chat-dock.is-minimized {
+  height: auto;
+}
+.chat-dock-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 10px 12px;
+  border-bottom: 1px solid var(--color-border);
+  border-radius: var(--radius-9) var(--radius-9) 0 0;
+  flex-shrink: 0;
+}
+.chat-dock.is-minimized .chat-dock-header {
+  border-bottom: 0;
+  border-radius: var(--radius-9);
+}
+.chat-dock-title {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-weight: var(--weight-semibold);
+}
+.chat-dock-actions {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+.chat-dock-full {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 5px 8px;
+  border: 1px solid var(--color-border);
+  border-radius: 999px;
+  color: inherit;
+  font-size: var(--text-11);
+  text-decoration: none;
+  white-space: nowrap;
+}
+.chat-dock-body {
+  flex: 1 1 0;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+}
+.chat-dock-body[hidden] {
+  display: none;
+}
+.chat-dock .chat-workspace {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  min-height: 0;
+  margin: 0;
+}
+.chat-dock .chat-workspace.is-compact > .coord-chat {
+  flex: 1 1 0;
+  min-height: 0;
+  border: 0;
+  border-radius: 0;
+  box-shadow: none;
+}
+.chat-dock .coord-transcript {
+  padding: 12px;
+}
+.chat-dock .coord-composer-note {
+  display: none;
+}
+
+/* Resize handles: top edge, left edge, top-left corner. */
+.chat-dock-handle {
+  position: absolute;
+  z-index: 1;
+}
+.chat-dock-handle.handle-top {
+  top: -4px;
+  left: 12px;
+  right: 12px;
+  height: 8px;
+  cursor: ns-resize;
+}
+.chat-dock-handle.handle-left {
+  top: 12px;
+  bottom: 12px;
+  left: -4px;
+  width: 8px;
+  cursor: ew-resize;
+}
+.chat-dock-handle.handle-corner {
+  top: -4px;
+  left: -4px;
+  width: 14px;
+  height: 14px;
+  cursor: nwse-resize;
+}
+
+/* Phones: the window fills the width instead of resizing. */
+@media (max-width: 760px) {
+  .chat-dock {
+    left: 8px;
+    right: 8px;
+    bottom: 8px;
+    width: auto;
+    height: calc(100dvh - 96px);
+  }
+  .chat-dock.is-minimized {
+    height: auto;
+  }
+  .chat-dock-handle {
+    display: none;
+  }
+  .chat-dock-launcher {
+    right: 12px;
+    bottom: 12px;
+  }
+}

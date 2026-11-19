@@ -72,7 +72,8 @@ const employeeSuggestions = [
   },
 ];
 
-export function ChatWorkspace() {
+/** `compact` renders the quick-access dock: transcript and composer only. */
+export function ChatWorkspace({ compact = false }: { compact?: boolean }) {
   const state = useWorkspace();
   const nav = useWorkspaceNavigation();
   const now = useNow();
@@ -198,133 +199,123 @@ export function ChatWorkspace() {
   return (
     <div
       ref={chatRoot}
-      className={"chat-workspace mobile-pane-" + mobilePane.toLowerCase()}
+      className={
+        compact
+          ? "chat-workspace is-compact"
+          : "chat-workspace mobile-pane-" + mobilePane.toLowerCase()
+      }
     >
-      <div
-        className="chat-mobile-tabs"
-        role="tablist"
-        aria-label="Chat workspace panels"
-      >
-        <button
-          className={mobilePane === "Chat" ? "active" : ""}
-          role="tab"
-          aria-selected={mobilePane === "Chat"}
-          aria-controls="pulse-conversation"
-          onClick={() => setMobilePane("Chat")}
+      {!compact && (
+        <div
+          className="chat-mobile-tabs"
+          role="tablist"
+          aria-label="Chat workspace panels"
         >
-          <MessageSquare size={14} />
-          Chat
-        </button>
-        <button
-          className={mobilePane === "Updates" ? "active" : ""}
-          role="tab"
-          aria-selected={mobilePane === "Updates"}
-          aria-controls="pulse-updates"
-          onClick={() => setMobilePane("Updates")}
-        >
-          <Inbox size={14} />
-          Updates<span>{inbox.filter((r) => r.can_reply).length}</span>
-        </button>
-      </div>
+          <button
+            className={mobilePane === "Chat" ? "active" : ""}
+            role="tab"
+            aria-selected={mobilePane === "Chat"}
+            aria-controls="pulse-conversation"
+            onClick={() => setMobilePane("Chat")}
+          >
+            <MessageSquare size={14} />
+            Chat
+          </button>
+          <button
+            className={mobilePane === "Updates" ? "active" : ""}
+            role="tab"
+            aria-selected={mobilePane === "Updates"}
+            aria-controls="pulse-updates"
+            onClick={() => setMobilePane("Updates")}
+          >
+            <Inbox size={14} />
+            Updates<span>{inbox.filter((r) => r.can_reply).length}</span>
+          </button>
+        </div>
+      )}
       <section
         className="coord-chat panel"
         id="pulse-conversation"
         aria-label="Pulse conversation"
       >
-        <header className="coord-chat-header">
-          <span className="chat-pulse-logo">
-            <Sparkles size={22} />
-          </span>
-          <div>
-            <h2>Pulse workspace</h2>
-            <p>
-              <i className={state.assistant_connected ? "connected" : ""} />
-              {state.assistant_connected
-                ? "AI provider connected"
-                : "Structured assistant · model provider not connected"}
-            </p>
-          </div>
-          <span className="chat-channel">
-            <Link2 size={12} />
-            TeamPulse inbox
-          </span>
-        </header>
-        <div className="chat-context-bar">
-          <label htmlFor="chat-work-context">Work context</label>
-          <select
-            id="chat-work-context"
-            aria-label="Work context"
-            value={context}
-            onChange={(e) => setContext(e.target.value)}
-          >
-            <option value="">My plan & team</option>
-            {ownWork.map((w) => (
-              <option key={w.id} value={w.id}>
-                {w.title}
-              </option>
-            ))}
-          </select>
-          <div className="people-picker-wrap">
-            <button
-              className="add-people-button"
-              aria-expanded={picker}
-              aria-controls="chat-people-picker"
-              onClick={() => setPicker(!picker)}
+        {!compact && (
+          <div className="chat-context-bar">
+            <label htmlFor="chat-work-context">Work context</label>
+            <select
+              id="chat-work-context"
+              aria-label="Work context"
+              value={context}
+              onChange={(e) => setContext(e.target.value)}
             >
-              <Plus size={13} />
-              Add people
-            </button>
-            {picker && (
-              <div className="people-picker" id="chat-people-picker">
-                <div className="split">
-                  <strong>Mention a teammate</strong>
-                  <button
-                    className="icon-button"
-                    aria-label="Close people picker"
-                    onClick={() => setPicker(false)}
-                  >
-                    <X size={15} />
-                  </button>
+              <option value="">My plan & team</option>
+              {ownWork.map((w) => (
+                <option key={w.id} value={w.id}>
+                  {w.title}
+                </option>
+              ))}
+            </select>
+            <div className="people-picker-wrap">
+              <button
+                className="add-people-button"
+                aria-expanded={picker}
+                aria-controls="chat-people-picker"
+                onClick={() => setPicker(!picker)}
+              >
+                <Plus size={13} />
+                Add people
+              </button>
+              {picker && (
+                <div className="people-picker" id="chat-people-picker">
+                  <div className="split">
+                    <strong>Mention a teammate</strong>
+                    <button
+                      className="icon-button"
+                      aria-label="Close people picker"
+                      onClick={() => setPicker(false)}
+                    >
+                      <X size={15} />
+                    </button>
+                  </div>
+                  <input
+                    autoFocus
+                    aria-label="Find teammate to mention"
+                    placeholder="Search your reporting team…"
+                    value={peopleSearch}
+                    onChange={(e) => setPeopleSearch(e.target.value)}
+                  />
+                  <div className="people-picker-list">
+                    {candidates
+                      .filter((p) =>
+                        (p.name + " " + p.title)
+                          .toLowerCase()
+                          .includes(peopleSearch.toLowerCase()),
+                      )
+                      .map((p) => (
+                        <button key={p.id} onClick={() => addPerson(p.id)}>
+                          <Avatar person={p} size={28} />
+                          <span>
+                            {p.name}
+                            <small>{p.title}</small>
+                          </span>
+                          {recipients.includes(p.id) ? (
+                            <Check size={14} />
+                          ) : (
+                            <Plus size={13} />
+                          )}
+                        </button>
+                      ))}
+                    {!candidates.length && (
+                      <p>
+                        Your reporting permissions do not include other
+                        employees. You can still manage your own work.
+                      </p>
+                    )}
+                  </div>
                 </div>
-                <input
-                  autoFocus
-                  aria-label="Find teammate to mention"
-                  placeholder="Search your reporting team…"
-                  value={peopleSearch}
-                  onChange={(e) => setPeopleSearch(e.target.value)}
-                />
-                <div className="people-picker-list">
-                  {candidates
-                    .filter((p) =>
-                      (p.name + " " + p.title)
-                        .toLowerCase()
-                        .includes(peopleSearch.toLowerCase()),
-                    )
-                    .map((p) => (
-                      <button key={p.id} onClick={() => addPerson(p.id)}>
-                        <Avatar person={p} size={28} />
-                        <span>
-                          {p.name}
-                          <small>{p.title}</small>
-                        </span>
-                        {recipients.includes(p.id) ? (
-                          <Check size={14} />
-                        ) : (
-                          <Plus size={13} />
-                        )}
-                      </button>
-                    ))}
-                  {!candidates.length && (
-                    <p>
-                      Your reporting permissions do not include other employees.
-                      You can still manage your own work.
-                    </p>
-                  )}
-                </div>
-              </div>
-            )}
+              )}
+            </div>
           </div>
-        </div>
+        )}
         {recipients.length > 0 && (
           <div className="mention-chips">
             {recipients.map((id) => {
@@ -366,17 +357,6 @@ export function ChatWorkspace() {
         <div className="coord-transcript" ref={transcript}>
           {messages.length === 0 && (
             <div className="coord-welcome">
-              <span>
-                <Sparkles size={30} />
-              </span>
-              <span className="eyebrow">
-                A clearer picture, one conversation at a time
-              </span>
-              <h2>What should we move forward?</h2>
-              <p>
-                Plan your work, ask about your team, or request an update from
-                someone you mention.
-              </p>
               <div className="chat-suggestions">
                 {(manager ? managerSuggestions : employeeSuggestions).map(
                   (s) => (
@@ -486,168 +466,173 @@ export function ChatWorkspace() {
           </form>
           <p className="coord-composer-note">
             <CheckCircle2 size={12} />
+            {!state.assistant_connected && "Model provider not connected. "}
             Requests respect your reporting permissions and reach people in
             TeamPulse and, once they connect it, Google Chat.
           </p>
         </div>
       </section>
-      <aside
-        className="coord-updates panel"
-        id="pulse-updates"
-        aria-label="Update center"
-      >
-        <header>
-          <span className="updates-symbol">
-            <Inbox size={18} />
-          </span>
-          <div>
-            <h3>Update center</h3>
-            <p>Requests, replies, and next steps.</p>
-          </div>
-        </header>
-        <div className="updates-tabs">
-          {(["Requested", "My inbox"] as const).map((t) => (
-            <button
-              key={t}
-              className={requestTab === t ? "active" : ""}
-              onClick={() => setRequestTab(t)}
-            >
-              {t}
-              <span>
-                {t === "My inbox"
-                  ? inbox.filter((r) => r.can_reply).length
-                  : outgoing.filter((r) =>
-                      ["Queued", "Delivered"].includes(r.status),
-                    ).length}
-              </span>
-            </button>
-          ))}
-        </div>
-        <TabPanel tabKey={requestTab} className="update-request-list">
-          {shown.length ? (
-            shown.map((r) => (
-              <article
-                className={
-                  "update-request-card " +
-                  (r.status === "Responded" ? "answered" : "")
-                }
-                key={r.id}
+      {!compact && (
+        <aside
+          className="coord-updates panel"
+          id="pulse-updates"
+          aria-label="Update center"
+        >
+          <header>
+            <span className="updates-symbol">
+              <Inbox size={18} />
+            </span>
+            <div>
+              <h3>Update center</h3>
+              <p>Requests, replies, and next steps.</p>
+            </div>
+          </header>
+          <div className="updates-tabs">
+            {(["Requested", "My inbox"] as const).map((t) => (
+              <button
+                key={t}
+                className={requestTab === t ? "active" : ""}
+                onClick={() => setRequestTab(t)}
               >
-                <div className="split">
-                  <Avatar
-                    person={state.directory.find(
-                      (p) =>
-                        p.id ===
-                        (requestTab === "My inbox"
-                          ? r.requester_id
-                          : r.recipient_id),
-                    )}
-                    size={31}
-                  />
-                  <span className={"request-status " + r.status.toLowerCase()}>
-                    {r.access_changed
-                      ? "Access changed"
-                      : r.status === "Delivered"
-                        ? "Awaiting update"
-                        : r.status === "Responded"
-                          ? "Answered"
-                          : r.status}
-                  </span>
-                </div>
-                <h4>
-                  {requestTab === "My inbox"
-                    ? r.requester_name
-                    : r.recipient_name}
-                </h4>
-                <RichText className="request-prompt" text={r.prompt} />
-                <div className="request-meta">
-                  <span>
-                    <Link2 size={10} />
-                    {r.channel === "google_chat"
-                      ? "Google Chat and TeamPulse inbox"
-                      : "TeamPulse inbox"}
-                  </span>
-                  <span>{ago(r.created_at, now)}</span>
-                </div>
-                {r.status === "Queued" && (
-                  <p className="request-delivery-note">{r.delivery_detail}</p>
-                )}
-                {r.response && (
-                  <div className="request-response">
-                    <span>
-                      <CheckCircle2 size={11} />
-                      Employee update
-                    </span>
-                    <p>{r.response}</p>
-                    {!!r.attachments?.length && (
-                      <AttachmentList
-                        items={r.attachments}
-                        showWork={false}
-                        showProject={false}
-                        compact
-                      />
-                    )}
-                    {r.work_item_id && (
-                      <button
-                        onClick={() => {
-                          if (state.work.some((w) => w.id === r.work_item_id))
-                            void nav.openWork(r.work_item_id!);
-                        }}
-                      >
-                        Open updated work
-                        <ArrowUpRight size={11} />
-                      </button>
-                    )}
-                  </div>
-                )}
-                {r.can_reply && (
-                  <button
-                    className="button primary small request-reply"
-                    onClick={() => setReply(r)}
-                  >
-                    Reply & update work
-                    <ArrowUpRight size={13} />
-                  </button>
-                )}
-                {requestTab === "Requested" &&
-                  ["Delivered", "Queued"].includes(r.status) && (
-                    <button
-                      className="cancel-request"
-                      disabled={busy}
-                      onClick={() =>
-                        cancel
-                          .mutateAsync(r.id)
-                          .catch((e) => setError(errorMessage(e)))
-                      }
+                {t}
+                <span>
+                  {t === "My inbox"
+                    ? inbox.filter((r) => r.can_reply).length
+                    : outgoing.filter((r) =>
+                        ["Queued", "Delivered"].includes(r.status),
+                      ).length}
+                </span>
+              </button>
+            ))}
+          </div>
+          <TabPanel tabKey={requestTab} className="update-request-list">
+            {shown.length ? (
+              shown.map((r) => (
+                <article
+                  className={
+                    "update-request-card " +
+                    (r.status === "Responded" ? "answered" : "")
+                  }
+                  key={r.id}
+                >
+                  <div className="split">
+                    <Avatar
+                      person={state.directory.find(
+                        (p) =>
+                          p.id ===
+                          (requestTab === "My inbox"
+                            ? r.requester_id
+                            : r.recipient_id),
+                      )}
+                      size={31}
+                    />
+                    <span
+                      className={"request-status " + r.status.toLowerCase()}
                     >
-                      Cancel request
+                      {r.access_changed
+                        ? "Access changed"
+                        : r.status === "Delivered"
+                          ? "Awaiting update"
+                          : r.status === "Responded"
+                            ? "Answered"
+                            : r.status}
+                    </span>
+                  </div>
+                  <h4>
+                    {requestTab === "My inbox"
+                      ? r.requester_name
+                      : r.recipient_name}
+                  </h4>
+                  <RichText className="request-prompt" text={r.prompt} />
+                  <div className="request-meta">
+                    <span>
+                      <Link2 size={10} />
+                      {r.channel === "google_chat"
+                        ? "Google Chat and TeamPulse inbox"
+                        : "TeamPulse inbox"}
+                    </span>
+                    <span>{ago(r.created_at, now)}</span>
+                  </div>
+                  {r.status === "Queued" && (
+                    <p className="request-delivery-note">{r.delivery_detail}</p>
+                  )}
+                  {r.response && (
+                    <div className="request-response">
+                      <span>
+                        <CheckCircle2 size={11} />
+                        Employee update
+                      </span>
+                      <p>{r.response}</p>
+                      {!!r.attachments?.length && (
+                        <AttachmentList
+                          items={r.attachments}
+                          showWork={false}
+                          showProject={false}
+                          compact
+                        />
+                      )}
+                      {r.work_item_id && (
+                        <button
+                          onClick={() => {
+                            if (state.work.some((w) => w.id === r.work_item_id))
+                              void nav.openWork(r.work_item_id!);
+                          }}
+                        >
+                          Open updated work
+                          <ArrowUpRight size={11} />
+                        </button>
+                      )}
+                    </div>
+                  )}
+                  {r.can_reply && (
+                    <button
+                      className="button primary small request-reply"
+                      onClick={() => setReply(r)}
+                    >
+                      Reply & update work
+                      <ArrowUpRight size={13} />
                     </button>
                   )}
-              </article>
-            ))
-          ) : (
-            <Empty
-              title={
-                requestTab === "My inbox"
-                  ? "No requests waiting"
-                  : "A little coordination starts here"
-              }
-              description={
-                requestTab === "My inbox"
-                  ? "When a manager requests your update, you can reply here."
-                  : "Mention a teammate in chat to prepare an update request."
-              }
-            />
-          )}
-        </TabPanel>
-        <div className="updates-channel-note">
-          <Link2 size={13} />
-          <p>
-            Requests arrive in the TeamPulse inbox. People who connect Google
-            Chat in Settings also get them there, and can reply in a message.
-          </p>
-        </div>
-      </aside>
+                  {requestTab === "Requested" &&
+                    ["Delivered", "Queued"].includes(r.status) && (
+                      <button
+                        className="cancel-request"
+                        disabled={busy}
+                        onClick={() =>
+                          cancel
+                            .mutateAsync(r.id)
+                            .catch((e) => setError(errorMessage(e)))
+                        }
+                      >
+                        Cancel request
+                      </button>
+                    )}
+                </article>
+              ))
+            ) : (
+              <Empty
+                title={
+                  requestTab === "My inbox"
+                    ? "No requests waiting"
+                    : "A little coordination starts here"
+                }
+                description={
+                  requestTab === "My inbox"
+                    ? "When a manager requests your update, you can reply here."
+                    : "Mention a teammate in chat to prepare an update request."
+                }
+              />
+            )}
+          </TabPanel>
+          <div className="updates-channel-note">
+            <Link2 size={13} />
+            <p>
+              Requests arrive in the TeamPulse inbox. People who connect Google
+              Chat in Settings also get them there, and can reply in a message.
+            </p>
+          </div>
+        </aside>
+      )}
       {reply && (
         <UpdateReplyDialog
           request={reply}
