@@ -25,8 +25,17 @@ def voice_notes(attachments) -> list[dict]:
             and (a.get('attachmentDataRef') or {}).get('resourceName')]
 
 
+def _base_url() -> str:
+    # Speech-to-text can use a different provider from chat (e.g. chat on Cerebras, Whisper on Groq).
+    return (os.getenv('TRANSCRIBE_BASE_URL', '').strip() or os.getenv('AI_BASE_URL', '').strip()).rstrip('/')
+
+
+def _api_key() -> str:
+    return os.getenv('TRANSCRIBE_API_KEY', '').strip() or os.getenv('AI_API_KEY', '').strip()
+
+
 def enabled() -> bool:
-    return bool(os.getenv('AI_BASE_URL', '').strip() and os.getenv('AI_API_KEY', '').strip()) and google_chat.outbound_enabled()
+    return bool(_base_url() and _api_key()) and google_chat.outbound_enabled()
 
 
 async def _transcribe(note: dict) -> str:
@@ -38,8 +47,8 @@ async def _transcribe(note: dict) -> str:
         if len(audio) > MAX_BYTES:
             raise ValueError('voice note too large')
         response = await client.post(
-            os.getenv('AI_BASE_URL', '').rstrip('/') + '/audio/transcriptions',
-            headers={'Authorization': 'Bearer ' + os.getenv('AI_API_KEY', '')},
+            _base_url() + '/audio/transcriptions',
+            headers={'Authorization': 'Bearer ' + _api_key()},
             data={'model': model(), 'response_format': 'json', 'temperature': '0'},
             files={'file': (str(note.get('contentName') or 'voice-note.mp3')[:120], audio,
                             str(note.get('contentType') or 'audio/mpeg'))})
