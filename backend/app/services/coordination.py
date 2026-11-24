@@ -10,8 +10,22 @@ from backend.app.services.work import OPEN_DEP, audit, notify, patch_work, get_w
 from backend.app.channels.delivery import CHANNELS, CHANNEL_LABELS
 
 
+def blocking_people(db,user):
+    """People whose work the user's own active tasks wait on: owners of open dependencies on those tasks,
+    and owners of the upstream tasks they point to."""
+    mine=select(WorkItem.id).where(WorkItem.owner_id==user.id)
+    deps=list(db.scalars(select(Dependency).where(Dependency.work_item_id.in_(mine),Dependency.status.in_(OPEN_DEP))))
+    ids={d.owner_id for d in deps}
+    upstream=[d.upstream_work_id for d in deps if d.upstream_work_id]
+    if upstream:
+        ids|={w.owner_id for w in db.scalars(select(WorkItem).where(WorkItem.id.in_(upstream))) if w.owner_id}
+    return ids
+
+
 def allowed_recipients(db,user):
-    scope=profile_ids(db,user)
+    """Who the user may ask for updates: managers, everyone below them (any project); admins, everyone;
+    and anyone, the people their own tasks depend on."""
+    scope=profile_ids(db,user)|blocking_people(db,user)
     return [p for p in db.scalars(select(Employee).where(Employee.active.is_(True))) if p.id in scope and p.id!=user.id]
 
 
@@ -19,7 +33,7 @@ def validate_recipients(db,user,ids):
     allowed={p.id:p for p in allowed_recipients(db,user)}
     unique=list(dict.fromkeys(ids))
     if not unique:raise HTTPException(422,'Choose at least one person in your reporting scope.')
-    if any(i not in allowed for i in unique):raise HTTPException(403,'You can request updates only from active people in your reporting team. The Management can request organization-wide updates.')
+    if any(i not in allowed for i in unique):raise HTTPException(403,'You can ask for updates from people in your reporting team, and from people your own tasks depend on.')
     return [allowed[i] for i in unique]
 
 
