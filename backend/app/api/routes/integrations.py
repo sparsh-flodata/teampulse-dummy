@@ -38,6 +38,9 @@ def _normalize(event: dict) -> tuple[str, dict, dict, dict, bool]:
             return 'ADDED_TO_SPACE', user, chat['addedToSpacePayload'].get('space', {}), {}, True
         if 'removedFromSpacePayload' in chat:
             return 'REMOVED_FROM_SPACE', user, chat['removedFromSpacePayload'].get('space', {}), {}, True
+        if 'buttonClickedPayload' in chat:
+            p = chat['buttonClickedPayload']
+            return 'CARD_CLICKED', user, p.get('space', {}), p.get('message', {}), True
         return 'OTHER', user, {}, {}, True
     return event.get('type', 'OTHER'), event.get('user', {}), event.get('space', {}), event.get('message', {}), False
 
@@ -49,6 +52,79 @@ def _reply(text: str | None, addon: bool) -> dict:
     if addon:
         return {'hostAppDataAction': {'chatDataAction': {'createMessageAction': {'message': {'text': text}}}}}
     return {'text': text}
+
+
+def _click_params(event: dict) -> dict:
+    """Button parameters for both event formats, as {key: value}."""
+    params = (event.get('commonEventObject') or event.get('common') or {}).get('parameters') or {}
+    if not params:
+        params = {p.get('key'): p.get('value') for p in (event.get('action') or {}).get('parameters') or [] if isinstance(p, dict)}
+    return {str(k): str(v) for k, v in params.items()}
+
+
+def _button(label: str, decision: str, action_id: int, addon: bool, filled: bool = False) -> dict:
+    # Add-ons call the endpoint URL; classic Chat apps get a function name back in the event.
+    button = {'text': label, 'onClick': {'action': {
+        'function': google_chat.GOOGLE_CHAT_ENDPOINT if addon else 'tp_decide',
+        'parameters': [{'key': 'decision', 'value': decision}, {'key': 'action_id', 'value': str(action_id)}],
+    }}}
+    if filled:
+        button['type'] = 'FILLED'
+    return button
+
+
+def _draft_reply(text: str, action_id: int, addon: bool) -> dict:
+    """The assistant's reply plus a card with Confirm / Cancel, so nobody has to open the website."""
+    buttons = [_button('Confirm', 'approve', action_id, addon, filled=True), _button('Cancel', 'reject', action_id, addon)]
+    link = app_link('/chat')
+    if link:
+        buttons.append({'text': 'Review in TeamPulse', 'onClick': {'openLink': {'url': link}}})
+    card = {'cardId': f'draft-{action_id}', 'card': {'sections': [{'widgets': [
+        {'textParagraph': {'text': '<i>This is a draft. Nothing changes until you confirm.</i>'}},
+        {'buttonList': {'buttons': buttons}},
+    ]}]}}
+    message = {'text': to_google_chat(text), 'cardsV2': [card]}
+    if addon:
+        return {'hostAppDataAction': {'chatDataAction': {'createMessageAction': {'message': message}}}}
+    return message
+
+
+def _update_clicked(original: str, outcome: str, addon: bool) -> dict:
+    """Replace the clicked card with the outcome, so the buttons can't be pressed again."""
+    message = {'text': f'{original}\n\n{outcome}'.strip(), 'cardsV2': []}
+    if addon:
+        return {'hostAppDataAction': {'chatDataAction': {'updateMessageAction': {'message': message}}}}
+    return {'actionResponse': {'type': 'UPDATE_MESSAGE'}, **message}
+
+
+_OUTCOME = {
+    'Approved': '✅ *Confirmed.*', 'Rejected': '✖️ *Cancelled.* Nothing was changed.',
+    'Dismissed': 'This draft expired, so nothing was changed.', 'Processing': 'Already being applied.',
+}
+
+
+def _handle_click(db: Session, employee: Employee, event: dict, message: dict, addon: bool) -> dict:
+    params = _click_params(event)
+    original = message.get('text') or ''
+    try:
+        action_id = int(params.get('action_id', ''))
+    except ValueError:
+        return _update_clicked(original, 'That button is out of date.', addon)
+    decision = params.get('decision')
+    if decision not in ('approve', 'reject'):
+        return _update_clicked(original, 'That button is out of date.', addon)
+    from backend.app.services.assistant import decide_proposal
+    try:
+        result = decide_proposal(db, employee, action_id, decision == 'approve')
+    except HTTPException as exc:
+        db.rollback()
+        return _update_clicked(original, str(exc.detail), addon)
+    outcome = _OUTCOME.get(result['status'], f"Status: {result['status']}.")
+    if not result['changed'] and result['status'] in ('Approved', 'Rejected'):
+        outcome = 'Already ' + ('confirmed.' if result['status'] == 'Approved' else 'cancelled.')
+    if result.get('note'):
+        outcome += ' ' + result['note']
+    return _update_clicked(original, outcome, addon)
 
 
 def _employee(db: Session, user: dict) -> Employee | None:
@@ -87,7 +163,7 @@ async def google_chat_events(request: Request, db: Session = Depends(get_db)):
             google_chat.unlink(db, google_user)
             db.commit()
         return {}
-    if kind not in ('ADDED_TO_SPACE', 'MESSAGE'):
+    if kind not in ('ADDED_TO_SPACE', 'MESSAGE', 'CARD_CLICKED'):
         return {}
     if not dm:
         return _reply('Message me directly to share updates. I keep everyone’s work private, so I don’t discuss it in shared spaces.', addon)
@@ -99,6 +175,8 @@ async def google_chat_events(request: Request, db: Session = Depends(get_db)):
         db.commit()
     if kind == 'ADDED_TO_SPACE':
         return _reply(f'Connected to TeamPulse as {employee.name}. ' + HELP, addon)
+    if kind == 'CARD_CLICKED':
+        return _handle_click(db, employee, event, message, addon)
 
     text = (message.get('argumentText') or message.get('text') or '').strip()
     attachments = [a for a in (message.get('attachment') or []) if isinstance(a, dict)]
@@ -143,11 +221,10 @@ async def google_chat_events(request: Request, db: Session = Depends(get_db)):
         return _reply(f'{exc.detail}', addon)
     answer = result.get('reply', '')
     action = result.get('action')
-    if action and action.get('status') == 'Proposed' and result.get('agent') != 'Check-in agent':
-        link = app_link('/chat')
-        answer += '\n\nThis is only a draft. Open TeamPulse, AI chat, to review and confirm it' + (f': {link}' if link else '.')
     if heard:  # show what was heard, so a misheard word is easy to spot (and `undo` covers it)
         answer = f'Heard: "{heard[:500]}"\n\n{answer}'
+    if action and action.get('status') == 'Proposed' and result.get('agent') != 'Check-in agent':
+        return _draft_reply(answer, action['id'], addon)
     return _reply(answer, addon)
 
 

@@ -7,7 +7,7 @@ from datetime import date
 from typing import Literal
 import httpx
 from pydantic import BaseModel, Field, ConfigDict, ValidationError
-from sqlalchemy import select
+from sqlalchemy import select, update
 from sqlalchemy.exc import IntegrityError
 from fastapi import HTTPException
 from backend.app.models import Conversation, AgentAction, MessageReceipt, WorkItem
@@ -187,3 +187,34 @@ def apply_proposal(db, user, action):
     if not base or base != snapshot(db, work):
         raise HTTPException(409, 'Work changed since this proposal was drafted. Dismiss it and send a fresh update.')
     return patch_work(db, user, work, WorkPatch(status=p.status, progress=p.progress, remaining_hours=p.remaining_hours, due_date=p.due_date, risk=p.risk, note=p.note))
+
+
+def decide_proposal(db, user, action_id: int, approve: bool) -> dict:
+    """Approve or reject one drafted action. Shared by the web chat and Google Chat buttons.
+    Safe to call twice: only the first call on a 'Proposed' action does anything."""
+    from backend.app.services.work import audit
+    action = db.get(AgentAction, action_id)
+    if not action or action.employee_id != user.id:
+        raise HTTPException(404, 'Proposal not found.')
+    if action.status != 'Proposed':
+        return {'status': action.status, 'requests': [], 'changed': False}
+    claimed = db.execute(update(AgentAction).where(AgentAction.id == action.id, AgentAction.status == 'Proposed').values(status='Processing')).rowcount
+    if not claimed:
+        db.refresh(action)
+        return {'status': action.status, 'requests': [], 'changed': False}
+    delivered, note = [], ''
+    if approve:
+        result = apply_proposal(db, user, action)
+        if json.loads(action.payload).get('kind') == 'request_updates':
+            from backend.app.services.coordination import serialize_request
+            delivered = [serialize_request(db, r, user) for r in result]
+            count = sum(r['status'] == 'Delivered' for r in delivered)
+            note = f'{count} update request(s) delivered to TeamPulse inboxes.' if count else 'Those people already have an open request from you.'
+            db.add(Conversation(employee_id=user.id, role='assistant', message=note))
+    action.status = 'Approved' if approve else 'Rejected'
+    audit(db, user, f'{action.status} an assistant proposal.')
+    if action.check_in_id:
+        from backend.app.services.checkin_reply import after_card_decision
+        after_card_decision(db, user, action, approve)
+    db.commit()
+    return {'status': action.status, 'requests': delivered, 'changed': True, 'note': note}
