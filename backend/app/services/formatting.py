@@ -42,6 +42,9 @@ def sanitize(md: str) -> str:
         if heading:
             line = f'**{heading.group(1).strip()}**'
         line = re.sub(r'^(\s*)[*•] ', r'\1- ', line)
+        # Models sometimes run a list together on one line ("a • b • c"): put each item on its own line.
+        if line.count(' • ') >= 1:
+            line = re.sub(r'\s+•\s+', '\n- ', line)
         out.append(line)
     text = LINK_ANY.sub(
         lambda m: m.group(0) if m.group(2).startswith('https://') else m.group(1),

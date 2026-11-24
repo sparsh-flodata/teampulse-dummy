@@ -18,6 +18,7 @@ Writes go through the normal services when the person confirms.
 
 db and user travel in the run config, not in the state, so state stays plain data.
 """
+import logging
 import re
 from datetime import date
 from typing import Any, TypedDict
@@ -59,6 +60,9 @@ def _ctx(config):
     return c['db'], c['user']
 
 
+log = logging.getLogger('teampulse.assistant')
+
+
 def _step(state, name):
     return state.get('steps', []) + [name]
 
@@ -78,6 +82,7 @@ def gather_context(state: AssistantState, config) -> AssistantState:
         'work': [serialize_work(db, w) for w in works],
         'projects': [{'id': p.id, 'name': p.name} for p in projects],
         'requestable_people': [{'id': p.id, 'name': p.name, 'title': p.title} for p in allowed_recipients(db, user)],
+        'me': {'id': user.id, 'name': user.name},
         'history': [{'role': r.role, 'content': r.message} for r in rows],
         'is_manager': user.role in ('manager', 'admin'),
     }, 'mode': 'offline', 'steps': _step(state, 'gather_context')}
@@ -198,10 +203,16 @@ async def model_agent(state: AssistantState, config) -> AssistantState:
         result = await provider_interpret(state['message'], ctx, state['context']['history'])
         if result:
             return {'interpretation': result.model_dump(mode='json'), 'mode': 'connected', 'steps': step}
-    except (httpx.HTTPError, ValueError, KeyError, IndexError, ValidationError):
-        fallback = _offline(state, config)
-        fallback['reply'] = 'The AI provider is unavailable. Using offline planning.\n\n' + fallback['reply']
-        return {'interpretation': fallback, 'steps': step + ['offline_fallback']}
+    except (httpx.HTTPError, ValueError, KeyError, IndexError, ValidationError) as exc:
+        status = exc.response.status_code if isinstance(exc, httpx.HTTPStatusError) else None
+        log.warning('AI provider call failed: %s%s', type(exc).__name__, f' (HTTP {status})' if status else '')
+        if status == 429:
+            reply = 'The AI has hit its usage limit for the moment. Please send that again in a minute.'
+        elif isinstance(exc, (httpx.TimeoutException, httpx.ConnectError)) or (status and status >= 500):
+            reply = 'The AI service is not responding right now. Please send that again in a minute.'
+        else:
+            reply = 'I didn’t get a usable answer from the AI that time. Please send that again.'
+        return {'interpretation': {'reply': reply, 'proposal': None}, 'steps': step + ['provider_error']}
     return {'interpretation': _offline(state, config), 'steps': step + ['offline_fallback']}
 
 
@@ -220,7 +231,13 @@ def validate(state: AssistantState, config) -> AssistantState:
             if target.owner_id != user.id:
                 raise HTTPException(403, 'The assistant can only propose changes to your own work.')
         elif not all((p.title, p.project_id, p.due_date, p.effort_hours)) or p.project_id not in [x.id for x in visible_projects(db, user)]:
-            result = Interpretation(reply='I need a project, deliverable, estimated hours, and expected completion date to draft a commitment.')
+            # Say exactly what is still missing and keep what is known, so the next reply can complete it.
+            projects = {x.id: x.name for x in visible_projects(db, user)}
+            missing = [label for label, ok in (('the task name', p.title), ('the project', p.project_id in projects),
+                                               ('the estimated effort in hours', p.effort_hours), ('the due date', p.due_date)) if not ok]
+            known = ', '.join(x for x in (f'**{p.title}**' if p.title else '', f'in {projects[p.project_id]}' if p.project_id in projects else '',
+                                          f'due {p.due_date}' if p.due_date else '', f'{p.effort_hours:g}h' if p.effort_hours else '') if x)
+            result = Interpretation(reply=(f'Got it so far: {known}. ' if known else '') + 'To draft this, I still need ' + ' and '.join(missing) + '.')
         elif any(w.title.casefold() == p.title.casefold() for w in works):
             result = Interpretation(reply='A commitment with that title already exists. Select it to update existing work.')
     return {'interpretation': result.model_dump(mode='json'), 'steps': _step(state, 'validate')}

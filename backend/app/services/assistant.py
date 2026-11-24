@@ -58,7 +58,12 @@ async def provider_interpret(message, context, history):
               'You cannot change anything yourself: a change happens only when the person confirms your proposal, so never say you '
               'updated, marked or saved something, and without a proposal do not promise to. Do not invent screens or features. '
               'In TeamPulse, files and links sent with updates are listed under Files & links on the commitment, on its project, '
-              'and on the Files & links page. Facts: ' + json.dumps(context))
+              'and on the Files & links page. '
+              'The person writing is `me` in the facts; new work they ask for is theirs, so never ask for an owner or user ID. '
+              'Read the history: when they answer a question you asked, combine it with what they said before. '
+              'When a request still lacks something, still return the proposal with what you know and ask only for what is missing. '
+              'Format the reply in short markdown: each list item on its own line starting with "- ", **bold** for task names, '
+              'no tables or headings, and do not show internal IDs. Facts: ' + json.dumps(context))
     async with httpx.AsyncClient(timeout=25) as client:
         response = await client.post(base.rstrip('/') + '/chat/completions', headers={'Authorization': 'Bearer ' + key},
             json={'model': model, 'messages': [{'role': 'system', 'content': system}] + history + [{'role': 'user', 'content': message}],
