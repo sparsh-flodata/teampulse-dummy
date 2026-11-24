@@ -26,6 +26,7 @@ from backend.app.models import (
 )
 from backend.app.services import attachments as files
 from backend.app.services import checkin_reply
+from backend.app.services import status_report
 from backend.app.services.checkin_reply import AGENT, NO, YES, short_date, short_title, _md
 from backend.app.services.formatting import sanitize
 from backend.app.services.work import ACTIVE, OPEN_DEP, business_day, latest_commitment, notify, today
@@ -38,6 +39,8 @@ REQUEST_DAYS = 7
 FILE_QUESTION_HOURS = 24
 HELP = ('Hi, I\'m TeamPulse. Tell me how your work is going in your own words, for example '
         '"the Atlas review is 60% done, 4 hours left". On weekdays I check in about work that needs your word.\n\n'
+        '- `status`: your projects, tasks and team at a glance\n- `status of <project>`: one project in detail\n'
+        '- `team status`: what your team is on\n- `overdue`: only what needs attention\n'
         '- `pause`: no check-ins until tomorrow\n- `resume`: check-ins back on\n- `undo`: reverse my last automatic update\n'
         '- `help`: this message')
 
@@ -381,6 +384,13 @@ async def handle_inbound(db, employee, text, channel, request_id=None, *, work_i
     cmd = text.lower().strip(' .!')
     if not recipient_ids and (reply := _command(db, employee, cmd)) is not None:
         return _finish(db, employee, shown, reply, request_id, fingerprint, steps=('command',))
+
+    # 1b. Status questions ("status", "my team", "status of Atlas", "what's overdue"): answered from records, no AI.
+    if not recipient_ids and not chat_attachments and not work_id:
+        sections = status_report.report(db, employee, text)
+        if sections:
+            response = _finish(db, employee, shown, status_report.to_markdown(sections), request_id, fingerprint, steps=('status_report',))
+            return response | {'report': sections}
 
     # 2. A pending confirmation: yes applies, no dismisses, anything else is read again.
     confirming = newest_check_in(db, employee, ('Confirming',))

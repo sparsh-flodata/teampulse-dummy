@@ -59,6 +59,33 @@ def _reply(text: str | None, addon: bool) -> dict:
     return message
 
 
+def _report_reply(sections: list[dict], addon: bool) -> dict:
+    """A status report as a card: a section per heading, long sections collapse after the first two groups."""
+    from backend.app.services.status_report import to_markdown
+    from backend.app.services.work import today
+    card_sections = []
+    for section in sections:
+        groups, current = [], []
+        for line in section['lines'] + ['']:
+            if line.strip():
+                current.append(line)
+            elif current:
+                groups.append(current)
+                current = []
+        widgets = [{'textParagraph': {'text': to_chat_html('\n'.join(g))}} for g in groups] or [{'textParagraph': {'text': '—'}}]
+        item = {'header': section['header'], 'widgets': widgets}
+        if len(widgets) > 2:
+            item |= {'collapsible': True, 'uncollapsibleWidgetsCount': 2}
+        card_sections.append(item)
+    d = today()
+    message = {'fallbackText': to_plain(to_markdown(sections))[:500], 'cardsV2': [{'cardId': 'status', 'card': {
+        'header': {'title': 'TeamPulse status', 'subtitle': f'{d.strftime("%a")} {d.day} {d.strftime("%b %Y")}'},
+        'sections': card_sections}}]}
+    if addon:
+        return {'hostAppDataAction': {'chatDataAction': {'createMessageAction': {'message': message}}}}
+    return message
+
+
 def _click_params(event: dict) -> dict:
     """Button parameters for both event formats, as {key: value}."""
     params = (event.get('commonEventObject') or event.get('common') or {}).get('parameters') or {}
@@ -224,6 +251,8 @@ async def google_chat_events(request: Request, db: Session = Depends(get_db)):
     except HTTPException as exc:
         db.rollback()
         return _reply(f'{exc.detail}', addon)
+    if result.get('report'):
+        return _report_reply(result['report'], addon)
     answer = result.get('reply', '')
     action = result.get('action')
     if heard:  # show what was heard, so a misheard word is easy to spot (and `undo` covers it)

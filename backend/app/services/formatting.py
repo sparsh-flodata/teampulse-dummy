@@ -55,7 +55,7 @@ def sanitize(md: str) -> str:
 
 
 def to_google_chat(md: str) -> str:
-    text = sanitize(md)
+    text = mark_times(sanitize(md))
     text = LINK_ANY.sub(lambda m: f'<{m.group(2)}|{m.group(1)}>', text)
     text = BOLD.sub(lambda m: f'*{m.group(1)}*', text)
     text = re.sub(r'^(\s*)- ', r'\1• ', text, flags=re.M)
@@ -91,7 +91,7 @@ def has_status(md: str) -> bool:
 def to_chat_html(md: str) -> str:
     """The markdown subset as Google Chat card HTML, with status words colored."""
     import html
-    text = html.escape(sanitize(md), quote=False)
+    text = html.escape(mark_times(sanitize(md)), quote=False)
     for pattern, color in STATUS_COLORS:
         text = pattern.sub(lambda m: f'<font color="{color}"><b>{m.group(1)}</b></font>', text)
     text = LINK_ANY.sub(lambda m: f'<a href="{m.group(2)}">{m.group(1)}</a>', text)
@@ -100,3 +100,38 @@ def to_chat_html(md: str) -> str:
     text = CODE.sub(r'<font color="#1a73e8"><b>\1</b></font>', text)  # names; cards have no code style
     text = re.sub(r'^(\s*)- ', r'\1• ', text, flags=re.M)
     return text.replace('\n', '<br>')[:MAX_CHARS * 2]
+
+
+# ---- Markers: 📅 before dates, ⏱️ before hours, names as `code` ------------------------------
+_MONTH = r'(?:Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Sept|Oct|Nov|Dec)[a-z]*\.?'
+_DAY = r'(?:(?:Mon|Tue|Wed|Thu|Fri|Sat|Sun)[a-z]*,?\s+)?'
+DATE = re.compile(r'\b(?:\d{4}-\d{2}-\d{2}|' + _DAY + r'\d{1,2}(?:st|nd|rd|th)?\s+' + _MONTH + r'(?:\s+\d{4})?|'
+                  + _DAY + _MONTH + r'\s+\d{1,2}(?:st|nd|rd|th)?(?:,?\s+\d{4})?)\b')
+HOURS = re.compile(r'\b\d+(?:\.\d+)?\s?(?:h|hrs?|hours?)\b')
+CODE_SPAN = re.compile(r'(`[^`\n]+`)')
+
+
+def _outside_code(text: str, fn) -> str:
+    parts = CODE_SPAN.split(text)
+    return ''.join(p if i % 2 else fn(p) for i, p in enumerate(parts))
+
+
+def _mark(pattern, emoji):
+    def apply(segment):
+        return pattern.sub(lambda m: m.group(0) if emoji in m.string[max(0, m.start() - 4):m.start()] else f'{emoji} {m.group(0)}', segment)
+    return apply
+
+
+def mark_times(md: str) -> str:
+    """📅 before every date and ⏱️ before every hour count, outside code spans; never twice."""
+    return _outside_code(_outside_code(md or '', _mark(DATE, '📅')), _mark(HOURS, '⏱️'))
+
+
+def mark_names(md: str, names) -> str:
+    """Known names (projects, tasks, people) as `code`, including ones the model wrote in **bold**."""
+    text = md or ''
+    for name in sorted({n.strip() for n in names if n and len(n.strip()) >= 3 and '`' not in n}, key=len, reverse=True):
+        bold = re.compile(r'\*\*' + re.escape(name) + r'\*\*')
+        plain = re.compile(r'(?<![\w`*])' + re.escape(name) + r'(?![\w`*])')
+        text = _outside_code(text, lambda seg: plain.sub(lambda m: f'`{m.group(0)}`', bold.sub(f'`{name}`', seg)))
+    return text

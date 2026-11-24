@@ -13,7 +13,7 @@ from fastapi import HTTPException
 from backend.app.models import Conversation, AgentAction, MessageReceipt, WorkItem
 from backend.app.schemas import DependencyCreate, WorkCreate, WorkPatch
 from backend.app.services.coordination import coordination_intent,create_requests,validate_recipients,allowed_recipients
-from backend.app.services.formatting import sanitize
+from backend.app.services.formatting import mark_names, sanitize
 from backend.app.services.work import today, business_day, serialize_work, visible_projects, visible_work, create_work, patch_work, get_work
 
 class Proposal(BaseModel):
@@ -161,6 +161,7 @@ async def converse(db, user, message, work_id, request_id=None, recipient_ids=No
         except HTTPException as exc:
             result.reply += f'\n\nI couldn\'t save it directly: {exc.detail}'
     result.reply = sanitize(result.reply) or 'I could not put that into words. Please try again.'
+    result.reply = mark_names(result.reply, known_names(db, user))
     db.add_all([Conversation(employee_id=user.id, role='user', message=message), Conversation(employee_id=user.id, role='assistant', message=result.reply, agent=AGENTS[state['route']])])
     response = {'reply': result.reply, 'mode': mode, 'auto_applied': auto_applied,
                 'agent': AGENTS[state['route']], 'steps': state['steps'], 'action': {'id': action.id, 'payload': json.loads(action.payload), 'status': action.status} if action else None}
@@ -227,3 +228,14 @@ def decide_proposal(db, user, action_id: int, approve: bool) -> dict:
         after_card_decision(db, user, action, approve)
     db.commit()
     return {'status': action.status, 'requests': delivered, 'changed': True, 'note': note}
+
+
+def known_names(db, user) -> set[str]:
+    """Project, task and people names the person can see, for highlighting in replies."""
+    from backend.app.core.access import descendants
+    from backend.app.models import Employee
+    names = {p.name for p in visible_projects(db, user)} | {w.title for w in visible_work(db, user)[:300]}
+    team = descendants(db, user.id) if user.role in ('manager', 'admin') else set()
+    names |= {e.name for e in db.scalars(select(Employee).where(Employee.id.in_(team | {user.id})))}
+    names |= {p.name for p in allowed_recipients(db, user)}
+    return names
