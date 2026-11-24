@@ -66,12 +66,12 @@ def main():
     missing = {p for _, _, p, *_ in TASKS} - set(projects)
     if missing:
         raise SystemExit(f'Missing projects: {sorted(missing)}')
-    existing = {w.title for w in db.query(WorkItem).all()}
+    existing = {(w.title, w.owner_id): w.id for w in db.query(WorkItem).all()}
     created = {}
     for key, owner, project, title, status, progress, remaining, risk, due_in, effort, confirmed in TASKS:
         full = f'[Test] {title}'
-        if full in existing:
-            created[key] = db.query(WorkItem).filter(WorkItem.title == full).one().id
+        if (full, owner) in existing:
+            created[key] = existing[(full, owner)]
             continue
         work = WorkItem(title=full, description='Test case, safe to delete.', project_id=projects[project], owner_id=owner,
                         status=status, progress=progress, remaining_hours=remaining, risk=risk,
