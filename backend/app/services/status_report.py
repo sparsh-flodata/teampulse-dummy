@@ -213,11 +213,21 @@ def report(db, user, text: str) -> list[dict] | None:
     """The report the message asks for, or None when it is not a status question."""
     if not wants_report(text):
         return None
+    match = _project_named(visible_projects(db, user), text)
+    return project(db, user, match.id, match.name) if match else personal(db, user, text)
+
+
+def _project_named(projects, text):
+    """The project the message names, also by part of its name ("atlas retail", "insightlake"); None if unclear."""
     lowered = text.lower()
-    for p in sorted(visible_projects(db, user), key=lambda p: -len(p.name)):
-        if p.name.lower() in lowered:
-            return project(db, user, p.id, p.name)
-    return personal(db, user, text)
+    exact = [p for p in projects if p.name.lower() in lowered]
+    if exact:
+        return max(exact, key=lambda p: len(p.name))
+    said = set(re.findall(r'[a-z0-9]{3,}', lowered)) - {'status', 'project', 'the', 'how', 'going', 'what', 'about', 'for'}
+    scored = sorted(((len(said & set(re.findall(r'[a-z0-9]{3,}', p.name.lower()))), p) for p in projects), key=lambda x: -x[0])
+    if scored and scored[0][0] and (len(scored) == 1 or scored[0][0] > scored[1][0]):
+        return scored[0][1]
+    return None
 
 
 def to_markdown(sections: list[dict]) -> str:

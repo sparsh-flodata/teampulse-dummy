@@ -69,7 +69,7 @@ def _report_reply(sections: list[dict], addon: bool) -> dict:
         for line in section['lines'] + ['']:
             if line.strip():
                 current.append(line)
-            elif current:
+            if current and (not line.strip() or len(current) >= 6):  # chunks of 6 lines, so long lists collapse
                 groups.append(current)
                 current = []
         widgets = [{'textParagraph': {'text': to_chat_html('\n'.join(g))}} for g in groups] or [{'textParagraph': {'text': '—'}}]
