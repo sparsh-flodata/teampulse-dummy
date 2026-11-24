@@ -16,7 +16,7 @@ from backend.app.core.config import app_link
 from backend.app.core.security import current_user, email_allowed, find_employee_by_email
 from backend.app.db.session import get_db
 from backend.app.models import ChatLink, Employee, MessageReceipt
-from backend.app.services.formatting import to_google_chat
+from backend.app.services.formatting import has_status, to_chat_html, to_google_chat, to_plain
 from backend.app.services.proactive import handle_inbound
 from backend.app.services import voice
 
@@ -48,10 +48,15 @@ def _normalize(event: dict) -> tuple[str, dict, dict, dict, bool]:
 def _reply(text: str | None, addon: bool) -> dict:
     if text is None:
         return {}
-    text = to_google_chat(text)
+    if has_status(text):
+        # Lists of work with statuses go in a card so the statuses can be colored; everything else stays plain text.
+        message = {'fallbackText': to_plain(text)[:500],
+                   'cardsV2': [{'cardId': 'reply', 'card': {'sections': [{'widgets': [{'textParagraph': {'text': to_chat_html(text)}}]}]}}]}
+    else:
+        message = {'text': to_google_chat(text)}
     if addon:
-        return {'hostAppDataAction': {'chatDataAction': {'createMessageAction': {'message': {'text': text}}}}}
-    return {'text': text}
+        return {'hostAppDataAction': {'chatDataAction': {'createMessageAction': {'message': message}}}}
+    return message
 
 
 def _click_params(event: dict) -> dict:

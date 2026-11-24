@@ -69,3 +69,34 @@ def to_plain(md: str) -> str:
     text = CODE.sub(r'\1', text)
     text = ITALIC.sub(r'\1', text)
     return text
+
+
+# ---- Google Chat cards: colored status words -------------------------------------------
+# Plain Chat text cannot be colored; card text can (a small HTML subset). Used only for replies
+# that list work statuses, where color helps scanning. Google's own palette.
+GREEN, AMBER, RED = '#188038', '#e37400', '#d93025'
+STATUS_COLORS = (
+    (re.compile(r'\b(Completed|Done|On track|Approved|Confirmed)\b'), GREEN),
+    (re.compile(r'\b(In progress|In Progress|Planned|Pending|Waiting|Due soon|Not started|Not Started)\b'), AMBER),
+    (re.compile(r'\b(Overdue|Blocked|At risk|At Risk|Behind|Failed|Late)\b'), RED),
+)
+
+
+def has_status(md: str) -> bool:
+    """True only for a list that shows statuses: a status word on a bullet line, not in an ordinary sentence."""
+    lines = [l for l in sanitize(md).split('\n') if re.match(r'\s*(- |\d+\. )', l)]
+    return any(pattern.search(l) for l in lines for pattern, _ in STATUS_COLORS)
+
+
+def to_chat_html(md: str) -> str:
+    """The markdown subset as Google Chat card HTML, with status words colored."""
+    import html
+    text = html.escape(sanitize(md), quote=False)
+    for pattern, color in STATUS_COLORS:
+        text = pattern.sub(lambda m: f'<font color="{color}"><b>{m.group(1)}</b></font>', text)
+    text = LINK_ANY.sub(lambda m: f'<a href="{m.group(2)}">{m.group(1)}</a>', text)
+    text = BOLD.sub(r'<b>\1</b>', text)
+    text = ITALIC.sub(r'<i>\1</i>', text)
+    text = CODE.sub(r'\1', text)
+    text = re.sub(r'^(\s*)- ', r'\1• ', text, flags=re.M)
+    return text.replace('\n', '<br>')[:MAX_CHARS * 2]

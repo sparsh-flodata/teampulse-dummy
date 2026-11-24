@@ -63,7 +63,10 @@ async def provider_interpret(message, context, history):
               'Read the history: when they answer a question you asked, combine it with what they said before. '
               'When a request still lacks something, still return the proposal with what you know and ask only for what is missing. '
               'Format the reply in short markdown: each list item on its own line starting with "- ", **bold** for task names, '
-              'no tables or headings, and do not show internal IDs. Facts: ' + json.dumps(context))
+              'no tables or headings, and do not show internal IDs. '
+              'Use an emoji only where it marks something: ✅ completed, 🟡 in progress or planned, 🔴 overdue or blocked, '
+              '📅 a due date, ⚠️ a warning; at most one per line, none in short conversational replies. '
+              'Write statuses with their exact names (Completed, In progress, Planned, Overdue, Blocked). Facts: ' + json.dumps(context))
     async with httpx.AsyncClient(timeout=25) as client:
         response = await client.post(base.rstrip('/') + '/chat/completions', headers={'Authorization': 'Bearer ' + key},
             json={'model': model, 'messages': [{'role': 'system', 'content': system}] + history + [{'role': 'user', 'content': message}],
