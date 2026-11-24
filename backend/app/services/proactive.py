@@ -113,9 +113,9 @@ def item_line(db, item) -> str:
         dep = db.get(Dependency, item['dependency_id'])
         requester = db.get(Employee, dep.requester_id)
         first = requester.name.split()[0] if requester else 'Someone'
-        return f'{item["n"]}. **{short_title(_md(dep.deliverable))}** ({first} is waiting): {_due(dep.due_date)}'
+        return f'{item["n"]}. `{short_title(_md(dep.deliverable))}` ({first} is waiting): {_due(dep.due_date)}'
     c = latest_commitment(db, work.id)
-    return f'{item["n"]}. **{short_title(_md(work.title))}**: {work.progress}%, {_due(c.due_date)}'
+    return f'{item["n"]}. `{short_title(_md(work.title))}`: {work.progress}%, {_due(c.due_date)}'
 
 
 def _example(count: int) -> str:
@@ -331,7 +331,7 @@ def _ask_for_file_target(db, employee, refs, text) -> str | None:
                        last_message_at=now())
     db.add(check_in)
     db.flush()
-    lines = '\n'.join(f'{i["n"]}. **{short_title(_md(db.get(WorkItem, i["work_item_id"]).title))}**' for i in items)
+    lines = '\n'.join(f'{i["n"]}. `{short_title(_md(db.get(WorkItem, i["work_item_id"]).title))}`' for i in items)
     return f'Which of your commitments is this for? Reply with its number:\n\n{lines}'
 
 
@@ -424,7 +424,7 @@ async def handle_inbound(db, employee, text, channel, request_id=None, *, work_i
             if target:
                 files.capture(db, employee, refs=refs, chat_message=chat_message, work_item_ids=[target.id], note=text, channel=channel)
                 db.commit()
-                attached = f'Attached to **{short_title(_md(target.title))}**: ' + ', '.join(r['name'] for r in refs)
+                attached = f'Attached to `{short_title(_md(target.title))}`: ' + ', '.join(r['name'] for r in refs)
                 if bare:
                     return _finish(db, employee, shown, attached, request_id, fingerprint, steps=('attachments',))
                 return _with_prefix(db, employee, request_id, await converse(db, employee, text, work_id, request_id, recipient_ids), attached)

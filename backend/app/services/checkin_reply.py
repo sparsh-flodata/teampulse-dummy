@@ -610,17 +610,17 @@ def question_text(db, thread: Thread, q: dict) -> str:
         return f'Which item is {what} for? Reply with its number: {item_list(db, thread.items)}' if kind == 'which_item_for_file' \
             else f'Which one is that about? Reply with its number: {item_list(db, thread.items)}'
     if kind == 'vague_progress':
-        return f'Roughly how far along is **{title}**? A percent or hours left is enough, like "60%, 3h left".'
+        return f'Roughly how far along is `{title}`? A percent or hours left is enough, like "60%, 3h left".'
     if kind == 'hedged_completion':
-        return f'I\'ll keep **{title}** open. What\'s left, and about how many hours?'
+        return f'I\'ll keep `{title}` open. What\'s left, and about how many hours?'
     if kind == 'date_without_date':
-        return f'What date should **{title}** move to?'
+        return f'What date should `{title}` move to?'
     if kind == 'slip_without_reason':
         when = date.fromisoformat(q['date']) if q.get('date') else None
         lead = f'Got it, {short_date(when)}. ' if when else ''
         return lead + 'What changed? One line is fine; your manager sees it with the new date.'
     if kind == 'blocker_without_owner':
-        return f'Who or what is **{title}** waiting on?'
+        return f'Who or what is `{title}` waiting on?'
     return ''
 
 
@@ -640,14 +640,14 @@ def proposal_line(db, payload: dict) -> str:
     title = short_title(_md(work.title)) if work else 'that item'
     if payload['kind'] == 'dependency':
         owner = db.get(Employee, payload.get('owner_id'))
-        return f'Record that **{title}** is waiting on {owner.name if owner else "them"} for "{_md(payload.get("deliverable") or "")}"'
+        return f'Record that `{title}` is waiting on {owner.name if owner else "them"} for "{_md(payload.get("deliverable") or "")}"'
     if payload.get('due_date'):
-        return f'Move **{title}** to {short_date(date.fromisoformat(str(payload["due_date"])))} ({_md(payload.get("note", ""))[:120]})'
+        return f'Move `{title}` to {short_date(date.fromisoformat(str(payload["due_date"])))} ({_md(payload.get("note", ""))[:120]})'
     if payload.get('status') == 'Completed':
-        return f'Mark **{title}** as done'
+        return f'Mark `{title}` as done'
     if payload.get('risk'):
-        return f'Flag **{title}** as at risk: {_md(payload.get("note", ""))[:120]}'
-    return f'Update **{title}**'
+        return f'Flag `{title}` as at risk: {_md(payload.get("note", ""))[:120]}'
+    return f'Update `{title}`'
 
 
 def confirm_text(db, actions) -> str:
@@ -709,7 +709,7 @@ def apply_updates(db, employee, thread: Thread, updates: list[ItemUpdate], chann
                 turn.applied_ids.append(action.id)
             except HTTPException as exc:
                 action.status = 'Dismissed'
-                turn.notes.append(f'I couldn\'t mark **{short_title(_md(work.title))}** as done: {exc.detail}')
+                turn.notes.append(f'I couldn\'t mark `{short_title(_md(work.title))}` as done: {exc.detail}')
             if u.n not in thread.pending['answered']:
                 thread.pending['answered'].append(u.n)
             continue
@@ -726,7 +726,7 @@ def apply_updates(db, employee, thread: Thread, updates: list[ItemUpdate], chann
             db.add(action)
             db.flush()
             turn.applied_ids.append(action.id)
-            turn.saved.append(f'**{short_title(_md(work.title))}**: {_summary(work, before)}')
+            turn.saved.append(f'`{short_title(_md(work.title))}`: {_summary(work, before)}')
         proposals = []
         if u.new_due_date:
             if u.reason and len(u.reason.strip()) >= 3:
@@ -782,7 +782,7 @@ def apply_tracked_action(db, user, action, stamp=None) -> str:
     apply_proposal(db, user, action)
     action.status, action.applied_at = 'Applied', stamp or now()
     action.base_snapshot = json.dumps({'before': before, 'after': _snapshot(db, work), 'deps': deps}, default=str)
-    return f'**{short_title(_md(work.title))}**: {_summary(work, before)}'
+    return f'`{short_title(_md(work.title))}`: {_summary(work, before)}'
 
 
 def _same_kind(old: dict, proposals) -> bool:
@@ -808,11 +808,11 @@ def _manager_notice(db, employee, payload: dict, action_id: int):
     title = _md(work.title)
     if payload['kind'] == 'dependency':
         owner = db.get(Employee, payload.get('owner_id'))
-        text = f'{first} recorded that **{title}** is waiting on {owner.name if owner else "a teammate"}: {_md(payload.get("deliverable", ""))}.'
+        text = f'{first} recorded that `{title}` is waiting on {owner.name if owner else "a teammate"}: {_md(payload.get("deliverable", ""))}.'
     elif payload.get('due_date'):
-        text = f'{first} moved **{title}** to {short_date(date.fromisoformat(str(payload["due_date"])))}: {_md(payload.get("note", ""))}'
+        text = f'{first} moved `{title}` to {short_date(date.fromisoformat(str(payload["due_date"])))}: {_md(payload.get("note", ""))}'
     elif payload.get('risk'):
-        text = f'{first} flagged **{title}** as at risk: {_md(payload.get("note", ""))}'
+        text = f'{first} flagged `{title}` as at risk: {_md(payload.get("note", ""))}'
     else:
         return
     text = text.rstrip('.') + '.'
@@ -933,7 +933,7 @@ def undo(db, employee) -> str:
             continue
         title = short_title(_md(work.title))
         if work.owner_id != employee.id or _snapshot(db, work) != after:
-            moved.append(f'**{title}**')
+            moved.append(f'`{title}`')
             continue
         for dep_id, status in (states.get('deps') or {}).items():
             _reopen_dependency(db, employee, int(dep_id), status, action.id)
@@ -941,7 +941,7 @@ def undo(db, employee) -> str:
         patch_work(db, employee, work, WorkPatch(note='Undone from chat', **changes))
         action.status = 'Undone'
         status = f', {before["status"].lower()}' if before['status'] != after['status'] else ''
-        restored.append(f'**{title}**: back to {before["progress"]}%, {_fmt_hours(before["remaining_hours"])}h left{status}')
+        restored.append(f'`{title}`: back to {before["progress"]}%, {_fmt_hours(before["remaining_hours"])}h left{status}')
     parts = []
     if restored:
         parts.append('Undone:\n' + '\n'.join('- ' + r for r in restored))
@@ -1019,7 +1019,7 @@ def _attach(db, employee, thread: Thread, targets: dict[int, list[dict]], text, 
         if rows or refs:
             work = db.get(WorkItem, item['work_item_id'])
             names = ', '.join(r['name'] for r in refs)
-            turn.attached.append(f'Attached to **{short_title(_md(work.title))}**: {names}')
+            turn.attached.append(f'Attached to `{short_title(_md(work.title))}`: {names}')
 
 
 async def handle(db, employee, check_in, text: str, *, channel: str, chat_attachments=(), chat_message='') -> dict:

@@ -62,8 +62,9 @@ async def provider_interpret(message, context, history):
               'The person writing is `me` in the facts; new work they ask for is theirs, so never ask for an owner or user ID. '
               'Read the history: when they answer a question you asked, combine it with what they said before. '
               'When a request still lacks something, still return the proposal with what you know and ask only for what is missing. '
-              'Format the reply in short markdown: each list item on its own line starting with "- ", **bold** for task names, '
-              'no tables or headings, and do not show internal IDs. '
+              'Format the reply in short markdown: each list item on its own line starting with "- ", no tables or headings. '
+              'Wrap names in backticks: task names, project names, people’s names and IDs, e.g. `Media testing` in `Atlas Retail` (`#189`). '
+              'Use **bold** only for a short label, never for names. '
               'Use an emoji only where it marks something: ✅ completed, 🟡 in progress or planned, 🔴 overdue or blocked, '
               '📅 a due date, ⚠️ a warning; at most one per line, none in short conversational replies. '
               'Write statuses with their exact names (Completed, In progress, Planned, Overdue, Blocked). Facts: ' + json.dumps(context))

@@ -235,7 +235,7 @@ def validate(state: AssistantState, config) -> AssistantState:
             projects = {x.id: x.name for x in visible_projects(db, user)}
             missing = [label for label, ok in (('the task name', p.title), ('the project', p.project_id in projects),
                                                ('the estimated effort in hours', p.effort_hours), ('the due date', p.due_date)) if not ok]
-            known = ', '.join(x for x in (f'**{p.title}**' if p.title else '', f'in {projects[p.project_id]}' if p.project_id in projects else '',
+            known = ', '.join(x for x in (f'`{p.title}`' if p.title else '', f'in {projects[p.project_id]}' if p.project_id in projects else '',
                                           f'due {p.due_date}' if p.due_date else '', f'{p.effort_hours:g}h' if p.effort_hours else '') if x)
             result = Interpretation(reply=(f'Got it so far: {known}. ' if known else '') + 'To draft this, I still need ' + ' and '.join(missing) + '.')
         elif any(w.title.casefold() == p.title.casefold() for w in works):

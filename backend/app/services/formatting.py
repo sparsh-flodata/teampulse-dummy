@@ -97,6 +97,6 @@ def to_chat_html(md: str) -> str:
     text = LINK_ANY.sub(lambda m: f'<a href="{m.group(2)}">{m.group(1)}</a>', text)
     text = BOLD.sub(r'<b>\1</b>', text)
     text = ITALIC.sub(r'<i>\1</i>', text)
-    text = CODE.sub(r'\1', text)
+    text = CODE.sub(r'<font color="#1a73e8"><b>\1</b></font>', text)  # names; cards have no code style
     text = re.sub(r'^(\s*)- ', r'\1• ', text, flags=re.M)
     return text.replace('\n', '<br>')[:MAX_CHARS * 2]
