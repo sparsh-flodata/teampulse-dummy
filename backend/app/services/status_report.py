@@ -239,3 +239,53 @@ def _project_named(projects, text):
 
 def to_markdown(sections: list[dict]) -> str:
     return '\n\n'.join(f'**{s["header"]}**\n' + '\n'.join(s['lines']) for s in sections)
+
+
+# ---- Structured data, for the Google Chat layouts (chat_layouts.py) ---------------------------
+
+def structured(db, user, text: str, person_id: int | None = None) -> dict | None:
+    """The same report as data: rows (dicts from _row) with plain project/owner names, for card layouts.
+    kind: 'project' | 'team' | 'attention' | 'personal' | 'person' (drill-down into one person)."""
+    if person_id is None and not wants_report(text):
+        return None
+    projects = {p.id: p.name for p in visible_projects(db, user)}
+    codes = project_codes(db)
+    people = {p.id: p.name for p in db.query(Employee).all()}
+    data = {'project_name': lambda pid: projects.get(pid, 'Project'), 'project_code': lambda pid: codes.get(pid, ''),
+            'person_name': lambda pid: people.get(pid, 'Unassigned')}
+    visible = visible_work(db, user)
+
+    if person_id is not None:
+        rows = _rows(db, [w for w in visible if w.owner_id == person_id])
+        return data | {'kind': 'person', 'title': people.get(person_id, 'Someone'), 'rows': _sort(rows), 'person_id': person_id}
+
+    match = _project_named(visible_projects(db, user), text)
+    if match:
+        rows = _rows(db, [w for w in visible if w.project_id == match.id])
+        groups = defaultdict(list)
+        for r in rows:
+            groups[r['work'].owner_id].append(r)
+        return data | {'kind': 'project', 'title': f'{match.name} #{codes.get(match.id, "")}', 'rows': _sort(rows),
+                       'people': sorted(((pid, _sort(items)) for pid, items in groups.items()),
+                                        key=lambda kv: (-sum(1 for r in kv[1] if r['late'] and not r['done']), people.get(kv[0], '')))}
+
+    team_ids = descendants(db, user.id) if user.role in ('manager', 'admin') else set()
+    mine = _rows(db, [w for w in visible if w.owner_id == user.id])
+    team = _rows(db, [w for w in visible if w.owner_id in team_ids])
+    by_person = defaultdict(list)
+    for r in team:
+        by_person[r['work'].owner_id].append(r)
+    kind = 'attention' if ATTENTION_ONLY.search(text) else 'team' if TEAM_ONLY.search(text) else 'personal'
+    return data | {'kind': kind, 'title': 'Your team' if kind == 'team' else 'Needs attention' if kind == 'attention' else 'Your status',
+                   'mine': _sort(mine), 'team_ids': team_ids,
+                   'people': sorted(((pid, _sort(items)) for pid, items in by_person.items()),
+                                    key=lambda kv: (-sum(1 for r in kv[1] if r['late'] and not r['done']), people.get(kv[0], '')))}
+
+
+def counts(rows) -> dict:
+    open_rows = [r for r in rows if not r['done']]
+    effort = [(r['work'].progress or 0, max(r.get('effort') or 1, 1)) for r in rows]
+    return {'open': len(open_rows), 'done': len(rows) - len(open_rows),
+            'late': sum(1 for r in open_rows if r['late']), 'blocked': sum(1 for r in open_rows if r['blocked']),
+            'risk': sum(1 for r in open_rows if r['risk'] and not r['late'] and not r['blocked']),
+            'pct': round(sum(p * e for p, e in effort) / sum(e for _, e in effort)) if effort else 0}

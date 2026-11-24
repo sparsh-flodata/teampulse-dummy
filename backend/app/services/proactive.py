@@ -41,6 +41,7 @@ HELP = ('Hi, I\'m TeamPulse. Tell me how your work is going in your own words, f
         '"the Atlas review is 60% done, 4 hours left". On weekdays I check in about work that needs your word.\n\n'
         '- `status`: your projects, tasks and team at a glance\n- `status of <project>`: one project in detail\n'
         '- Short names: `#190` for a task, `#ARI` for a project (its initials), as shown in `status`\n'
+        '- `layout`: choose how status cards look' + chr(10) +
         '- `team status`: what your team is on\n- `overdue`: only what needs attention\n'
         '- `pause`: no check-ins until tomorrow\n- `resume`: check-ins back on\n- `undo`: reverse my last automatic update\n'
         '- `help`: this message')
@@ -299,6 +300,9 @@ def _finish(db, employee, text, reply, request_id, fingerprint, *, actions=(), a
 
 
 def _command(db, employee, cmd) -> str | None:
+    from backend.app.services import chat_layouts
+    if (reply := chat_layouts.command(employee.id, cmd)) is not None:
+        return reply
     if cmd == 'pause':
         employee.checkins_paused_until = org_now().date() + timedelta(days=1)
         return 'Paused. I\'ll check in again tomorrow. Say `resume` to turn check-ins back on.'

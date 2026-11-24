@@ -135,8 +135,41 @@ _OUTCOME = {
 }
 
 
+def _send(message: dict, addon: bool, new: bool = True) -> dict:
+    """A message as the response to an event: posted as a new message (or replacing the clicked one)."""
+    if addon:
+        key = 'createMessageAction' if new else 'updateMessageAction'
+        return {'hostAppDataAction': {'chatDataAction': {key: {'message': message}}}}
+    return message if not new else {'actionResponse': {'type': 'NEW_MESSAGE'}, **message}
+
+
+def _layout_reply(db: Session, employee: Employee, text: str, addon: bool) -> dict | None:
+    """The status report in the person's chosen layout (`layout <name>`); None keeps the classic card."""
+    from backend.app.services import chat_layouts, references, status_report
+    layout = chat_layouts.current(employee.id)
+    if layout == 'classic':
+        return None
+    data = status_report.structured(db, employee, references.expand(db, employee, text))
+    if not data:
+        return None
+    message = chat_layouts.RENDER[layout](data, google_chat.GOOGLE_CHAT_ENDPOINT if addon else None)
+    return {'hostAppDataAction': {'chatDataAction': {'createMessageAction': {'message': message}}}} if addon else message
+
+
+def _person_card(db: Session, employee: Employee, person_id: str, addon: bool) -> dict:
+    """Open button on the people layout: that person's tasks (only work the viewer can already see)."""
+    from backend.app.services import chat_layouts, status_report
+    try:
+        data = status_report.structured(db, employee, '', person_id=int(person_id))
+    except ValueError:
+        return _send({'text': 'That button is out of date.'}, addon)
+    return _send(chat_layouts.rows(data), addon)
+
+
 def _handle_click(db: Session, employee: Employee, event: dict, message: dict, addon: bool) -> dict:
     params = _click_params(event)
+    if params.get('op') == 'person':
+        return _person_card(db, employee, params.get('person_id', ''), addon)
     original = message.get('text') or ''
     try:
         action_id = int(params.get('action_id', ''))
@@ -252,7 +285,8 @@ async def google_chat_events(request: Request, db: Session = Depends(get_db)):
         db.rollback()
         return _reply(f'{exc.detail}', addon)
     if result.get('report'):
-        return _report_reply(result['report'], addon)
+        custom = _layout_reply(db, employee, text, addon)
+        return custom or _report_reply(result['report'], addon)
     answer = result.get('reply', '')
     action = result.get('action')
     if heard:  # show what was heard, so a misheard word is easy to spot (and `undo` covers it)
