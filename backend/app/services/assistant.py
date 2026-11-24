@@ -65,6 +65,9 @@ async def provider_interpret(message, context, history):
               'Format the reply in short markdown: each list item on its own line starting with "- ", no tables or headings. '
               'Wrap names in backticks: task names, project names, people’s names and IDs, e.g. `Media testing` in `Atlas Retail` (`#189`). '
               'Use **bold** only for a short label, never for names. '
+              'Show a task as its name plus #id, e.g. `Media testing` #189, and a project as its name plus its code, e.g. `Atlas Retail` #ARI. '
+              'People may name a task or project by part of its name, a nickname, initials or #code: pick the one match from the facts; '
+              'if two or more could match, ask which one and list them with their #id or #code, so they can reply with just that. '
               'Use an emoji only where it marks something: ✅ completed, 🟡 in progress or planned, 🔴 overdue or blocked, '
               '📅 a due date, ⚠️ a warning; at most one per line, none in short conversational replies. '
               'Write statuses with their exact names (Completed, In progress, Planned, Overdue, Blocked). Facts: ' + json.dumps(context))

@@ -21,6 +21,7 @@ db and user travel in the run config, not in the state, so state stays plain dat
 import logging
 import re
 from datetime import date
+from backend.app.services.references import project_codes
 from typing import Any, TypedDict
 import httpx
 from fastapi import HTTPException
@@ -80,7 +81,7 @@ def gather_context(state: AssistantState, config) -> AssistantState:
     return {'context': {
         'today': str(today()), 'selected_work_item_id': state.get('work_id'),
         'work': [serialize_work(db, w) for w in works],
-        'projects': [{'id': p.id, 'name': p.name} for p in projects],
+        'projects': [{'id': p.id, 'name': p.name, 'code': '#' + project_codes(db).get(p.id, '')} for p in projects],
         'requestable_people': [{'id': p.id, 'name': p.name, 'title': p.title} for p in allowed_recipients(db, user)],
         'me': {'id': user.id, 'name': user.name},
         'history': [{'role': r.role, 'content': r.message} for r in rows],

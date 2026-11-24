@@ -13,6 +13,7 @@ import re
 from collections import defaultdict
 from backend.app.core.access import descendants
 from backend.app.models import Employee
+from backend.app.services.references import project_codes
 from backend.app.services.work import latest_commitment, today, visible_projects, visible_work
 
 ASK = re.compile(r'\b(status|statuses|progress report|overview|update me|where (are|do) (we|i) stand|how (is|are) .+ going|'
@@ -60,7 +61,7 @@ def _icon(r) -> str:
 
 def _line(r, project=None, owner=None) -> str:
     w = r['work']
-    parts = [f'{_icon(r)} `{w.title}`' + (f' in `{project}`' if project else '') + (f' · `{owner}`' if owner else '')]
+    parts = [f'{_icon(r)} `{w.title}` #{w.id}' + (f' in {project}' if project else '') + (f' · `{owner}`' if owner else '')]
     if r['done']:
         parts.append('Completed')
     else:
@@ -111,7 +112,7 @@ def _rows(db, works):
 
 def _attention(rows, names, projects, limit=TASK_LIMIT):
     urgent = [r for r in _sort(rows) if not r['done'] and (r['late'] or r['blocked'] or r['risk'])]
-    lines = [_line(r, projects.get(r['work'].project_id), names.get(r['work'].owner_id)) for r in urgent[:limit]]
+    lines = [_line(r, projects(r['work'].project_id), names.get(r['work'].owner_id)) for r in urgent[:limit]]
     if len(urgent) > limit:
         lines.append(f'…and {len(urgent) - limit} more')
     return lines
@@ -122,11 +123,11 @@ def _by_project(rows, projects, owner_names=None):
     grouped = defaultdict(list)
     for r in rows:
         grouped[r['work'].project_id].append(r)
-    finished = sorted(projects.get(pid, 'Project') for pid, items in grouped.items() if all(r['done'] for r in items))
-    for pid, items in sorted(grouped.items(), key=lambda kv: projects.get(kv[0], '')):
+    finished = sorted(projects(pid) for pid, items in grouped.items() if all(r['done'] for r in items))
+    for pid, items in sorted(grouped.items(), key=lambda kv: projects(kv[0])):
         if all(r['done'] for r in items):
             continue
-        lines.append(f'`{projects.get(pid, "Project")}` — {_summary(items)}')
+        lines.append(f'{projects(pid)} — {_summary(items)}')
         open_items = [r for r in _sort(items) if not r['done']]
         for r in open_items[:TASK_LIMIT]:
             lines.append(_line(r, owner=owner_names.get(r['work'].owner_id) if owner_names else None))
@@ -134,13 +135,19 @@ def _by_project(rows, projects, owner_names=None):
             lines.append(f'…and {len(open_items) - TASK_LIMIT} more open')
         lines.append('')
     if finished:
-        lines.append('✅ All done: ' + ', '.join(f'`{n}`' for n in finished))
+        lines.append('✅ All done: ' + ', '.join(finished))
     return lines[:-1] if lines and not lines[-1] else lines
+
+
+def _labels(db, user):
+    """project id -> "`Atlas Retail Intelligence` #ARI", for the projects the user can see."""
+    names, codes = {p.id: p.name for p in visible_projects(db, user)}, project_codes(db)
+    return lambda pid: f'`{names.get(pid, "Project")}` #{codes.get(pid, "")}'
 
 
 def personal(db, user, text: str = '') -> list[dict]:
     visible = visible_work(db, user)
-    projects = {p.id: p.name for p in visible_projects(db, user)}
+    projects = _labels(db, user)
     people = {p.id: p for p in db.query(Employee).all()}
     names = {pid: p.name for pid, p in people.items()}
     team_ids = descendants(db, user.id) if user.role in ('manager', 'admin') else set()
@@ -161,16 +168,16 @@ def personal(db, user, text: str = '') -> list[dict]:
         lines, by_person = [], defaultdict(list)
         for r in team:
             by_person[r['work'].owner_id].append(r)
-        team_projects = sorted({projects.get(r['work'].project_id, '') for r in team if not r['done']} - {''})
+        team_projects = sorted({projects(r['work'].project_id) for r in team if not r['done']})
         if team_projects:
-            lines.append('Projects: ' + ', '.join(f'`{p}`' for p in team_projects))
+            lines.append('Projects: ' + ', '.join(team_projects))
             lines.append('')
         ordered = sorted(by_person.items(), key=lambda kv: (-sum(1 for r in kv[1] if r['late'] and not r['done']), names.get(kv[0], '')))
         for pid, items in ordered[:TEAM_LIMIT]:
             lines.append(f'`{names.get(pid, "Someone")}` — {_summary(items)}')
             open_items = [r for r in _sort(items) if not r['done']]
             for r in open_items[:5]:
-                lines.append(_line(r, project=projects.get(r['work'].project_id)))
+                lines.append(_line(r, project=projects(r['work'].project_id)))
             if len(open_items) > 5:
                 lines.append(f'…and {len(open_items) - 5} more open')
             lines.append('')
@@ -189,9 +196,9 @@ def project(db, user, project_id: int, name: str) -> list[dict]:
     people = {p.id: p.name for p in db.query(Employee).all()}
     rows = _rows(db, [w for w in visible_work(db, user) if w.project_id == project_id])
     if not rows:
-        return [{'header': f'📁 {name}', 'lines': ['No tasks in this project yet.']}]
+        return [{'header': f'📁 {name} · #{project_codes(db).get(project_id, "")}', 'lines': ['No tasks in this project yet.']}]
     open_rows = [r for r in _sort(rows) if not r['done']]
-    sections = [{'header': f'📁 {name}', 'lines': [_summary(rows)]}]
+    sections = [{'header': f'📁 {name} · #{project_codes(db).get(project_id, "")}', 'lines': [_summary(rows)]}]
     urgent = [r for r in open_rows if r['late'] or r['blocked'] or r['risk']]
     if urgent:
         sections.append({'header': '⚠️ Needs attention', 'lines': [_line(r, owner=people.get(r['work'].owner_id, 'Unassigned')) for r in urgent[:TASK_LIMIT]]})

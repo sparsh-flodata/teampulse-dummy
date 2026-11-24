@@ -26,7 +26,7 @@ from backend.app.models import (
 )
 from backend.app.services import attachments as files
 from backend.app.services import checkin_reply
-from backend.app.services import status_report
+from backend.app.services import references, status_report
 from backend.app.services.checkin_reply import AGENT, NO, YES, short_date, short_title, _md
 from backend.app.services.formatting import sanitize
 from backend.app.services.work import ACTIVE, OPEN_DEP, business_day, latest_commitment, notify, today
@@ -40,6 +40,7 @@ FILE_QUESTION_HOURS = 24
 HELP = ('Hi, I\'m TeamPulse. Tell me how your work is going in your own words, for example '
         '"the Atlas review is 60% done, 4 hours left". On weekdays I check in about work that needs your word.\n\n'
         '- `status`: your projects, tasks and team at a glance\n- `status of <project>`: one project in detail\n'
+        '- Short names: `#190` for a task, `#ARI` for a project (its initials), as shown in `status`\n'
         '- `team status`: what your team is on\n- `overdue`: only what needs attention\n'
         '- `pause`: no check-ins until tomorrow\n- `resume`: check-ins back on\n- `undo`: reverse my last automatic update\n'
         '- `help`: this message')
@@ -378,7 +379,9 @@ async def handle_inbound(db, employee, text, channel, request_id=None, *, work_i
     receipt = db.scalar(select(MessageReceipt).where(MessageReceipt.employee_id == employee.id, MessageReceipt.request_id == request_id))
     if receipt:
         return receipt_response(db, receipt, fingerprint)
-    shown = text or ('Sent ' + ', '.join(f['name'] for f in files.chat_files(chat_attachments)) if chat_attachments else '')
+    shown_text = text
+    text = references.expand(db, employee, text)  # "#190" / "#ARI" -> the full task or project name
+    shown = shown_text or ('Sent ' + ', '.join(f['name'] for f in files.chat_files(chat_attachments)) if chat_attachments else '')
 
     # 1. Commands.
     cmd = text.lower().strip(' .!')
