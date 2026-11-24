@@ -1,0 +1,13 @@
+# Local development: the app runs the backend code from this folder and restarts when a .py file changes.
+#   docker compose -f compose.yaml -f compose.dev.yaml up -d
+# Rebuild only when requirements.txt or the Dockerfile changes (add --build).
+# Not for production: production uses compose.yaml alone, with the code baked into the image.
+services:
+  app:
+    command: ["python", "-m", "uvicorn", "backend.app.main:app", "--host", "0.0.0.0", "--port", "8787",
+              "--reload", "--reload-dir", "backend/app"]
+    environment:
+      PYTHONDONTWRITEBYTECODE: "1"
+    volumes:
+      - ./backend/app:/app/backend/app:ro
+      - ./org-tree.json:/app/org-tree.json:ro
