@@ -26,7 +26,7 @@ from backend.app.models import (
 )
 from backend.app.services import attachments as files
 from backend.app.services import checkin_reply
-from backend.app.services import references, status_report
+from backend.app.services import manager_chat, references, status_report
 from backend.app.services.checkin_reply import AGENT, NO, YES, short_date, short_title, _md
 from backend.app.services.formatting import sanitize
 from backend.app.services.work import ACTIVE, OPEN_DEP, business_day, latest_commitment, notify, today
@@ -41,6 +41,11 @@ HELP = ('Hi, I\'m TeamPulse. Tell me how your work is going in your own words, f
         '"the Atlas review is 60% done, 4 hours left". On weekdays I check in about work that needs your word.\n\n'
         '- `status`: your projects, tasks and team at a glance\n- `status of <project>`: one project in detail\n'
         '- Short names: `#190` for a task, `#ARI` for a project (its initials), as shown in `status`\n'
+        '- `brief`: your morning summary now (`brief off`, `brief at 9:00`)' + chr(10) +
+        '- `all projects`, `projects behind`, `who is working on #ari`, `what is left in atlas`' + chr(10) +
+        '- `due today` / `due this week` / `deadlines this month` / `most overdue`' + chr(10) +
+        '- `ping the atlas team` (optionally `: your message`), `ping everyone with overdue tasks`, `nudge Rohit`, `ping status`' + chr(10) +
+        '- `remind me tomorrow about #196`' + chr(10) +
         '- `layout`: choose how status cards look' + chr(10) +
         '- `team status`: what your team is on\n- `overdue`: only what needs attention\n'
         '- `pause`: no check-ins until tomorrow\n- `resume`: check-ins back on\n- `undo`: reverse my last automatic update\n'
@@ -203,10 +208,12 @@ def run_check_ins(db, at: datetime | None = None) -> int:
     return created
 
 
-def open_request_check_in(db, request, recipient) -> CheckIn | None:
+def open_request_check_in(db, request, recipient, work_ids=None) -> CheckIn | None:
     """A manager's update request becomes a check-in, so the reply also updates the work.
     Items: the request's work item, or the recipient's active owned work (soonest first)."""
-    if request.work_item_id:
+    if work_ids:
+        works = [w for w in (db.get(WorkItem, i) for i in work_ids) if w and w.owner_id == recipient.id and w.status in ACTIVE]
+    elif request.work_item_id:
         works = [w for w in [db.get(WorkItem, request.work_item_id)] if w and w.owner_id == recipient.id and w.status in ACTIVE]
     else:
         works = list(db.scalars(select(WorkItem).join(Project).where(
@@ -392,9 +399,16 @@ async def handle_inbound(db, employee, text, channel, request_id=None, *, work_i
     if not recipient_ids and (reply := _command(db, employee, cmd)) is not None:
         return _finish(db, employee, shown, reply, request_id, fingerprint, steps=('command',))
 
+    # 1a. Projects, deadlines, pings, the morning brief, reminders (docs/CHAT_ACTIONS_PLAN.md, phase 1): records, no AI.
+    if not recipient_ids and not chat_attachments and not work_id:
+        answer = manager_chat.handle(db, employee, text, confirming=newest_check_in(db, employee, ('Confirming',)) is not None)
+        if answer:
+            response = _finish(db, employee, shown, answer['reply'], request_id, fingerprint, steps=('manager_chat',))
+            return response | ({'chat_message': answer['chat']} if answer.get('chat') else {})
+
     # 1b. Status questions ("status", "my team", "status of Atlas", "what's overdue"): answered from records, no AI.
     if not recipient_ids and not chat_attachments and not work_id:
-        sections = status_report.report(db, employee, text)
+        sections = status_report.report(db, employee, manager_chat.normalize(text))
         if sections:
             response = _finish(db, employee, shown, status_report.to_markdown(sections), request_id, fingerprint, steps=('status_report',))
             return response | {'report': sections}

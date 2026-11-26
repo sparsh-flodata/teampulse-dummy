@@ -140,7 +140,19 @@ def _send(message: dict, addon: bool, new: bool = True) -> dict:
     if addon:
         key = 'createMessageAction' if new else 'updateMessageAction'
         return {'hostAppDataAction': {'chatDataAction': {key: {'message': message}}}}
-    return message if not new else {'actionResponse': {'type': 'NEW_MESSAGE'}, **message}
+    return {'actionResponse': {'type': 'NEW_MESSAGE' if new else 'UPDATE_MESSAGE'}, **message}
+
+
+def _with_project_buttons(db: Session, employee: Employee, text: str, response: dict) -> dict:
+    """Status of one project: add Ping / Overdue only / People buttons under the card."""
+    from backend.app.services import manager_chat, references, status_report
+    from backend.app.services.work import visible_projects
+    project = status_report._project_named(visible_projects(db, employee), references.expand(db, employee, text))
+    buttons = manager_chat.project_buttons(employee, project) if project else None
+    inner = response.get('hostAppDataAction', {}).get('chatDataAction', {}).get('createMessageAction', {}).get('message', response)
+    if buttons and inner.get('cardsV2'):
+        inner['cardsV2'][0]['card']['sections'].append(buttons)
+    return response
 
 
 def _layout_reply(db: Session, employee: Employee, text: str, addon: bool) -> dict | None:
@@ -168,6 +180,11 @@ def _person_card(db: Session, employee: Employee, person_id: str, addon: bool) -
 
 def _handle_click(db: Session, employee: Employee, event: dict, message: dict, addon: bool) -> dict:
     params = _click_params(event)
+    from backend.app.services import manager_chat
+    handled = manager_chat.click(db, employee, params)
+    if handled:
+        reply, replace = handled
+        return _send(reply, addon, new=not replace)
     if params.get('op') == 'person':
         return _person_card(db, employee, params.get('person_id', ''), addon)
     original = message.get('text') or ''
@@ -284,9 +301,12 @@ async def google_chat_events(request: Request, db: Session = Depends(get_db)):
     except HTTPException as exc:
         db.rollback()
         return _reply(f'{exc.detail}', addon)
+    if result.get('chat_message'):
+        message = result['chat_message']
+        return {'hostAppDataAction': {'chatDataAction': {'createMessageAction': {'message': message}}}} if addon else message
     if result.get('report'):
         custom = _layout_reply(db, employee, text, addon)
-        return custom or _report_reply(result['report'], addon)
+        return _with_project_buttons(db, employee, text, custom or _report_reply(result['report'], addon))
     answer = result.get('reply', '')
     action = result.get('action')
     if heard:  # show what was heard, so a misheard word is easy to spot (and `undo` covers it)

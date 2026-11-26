@@ -243,12 +243,17 @@ def patch_work(db, user, work, body: WorkPatch):
         if user.id != work.owner_id:
             raise HTTPException(403, 'Only the owner can confirm this commitment.')
         commitment.confirmed_by = user.id
+    was_completed = work.status == 'Completed'
     for field in ('status', 'progress', 'remaining_hours', 'priority', 'risk'):
         value = getattr(body, field)
         if value is not None:
             setattr(work, field, value)
     if work.status == 'Completed':
         work.progress, work.remaining_hours, work.risk = 100, 0, False
+        if not was_completed:
+            work.completed_at = now()
+    else:
+        work.completed_at = None
     if user.id == work.owner_id:
         work.confirmed_at = now()
     db.flush()

@@ -111,9 +111,14 @@ class _AppToken:
 _token = _AppToken()
 
 
+CARD_PREFIX = 'card:'
+
+
 def send_message(space: str, text: str) -> str:
-    """Post a text message to a space the app is a member of. Returns the message name."""
-    response = httpx.post(f'{CHAT_API}/{space}/messages', json={'text': to_google_chat(text)},
+    """Post a message to a space the app is a member of. Returns the message name.
+    Text starting with CARD_PREFIX holds a full JSON message (cardsV2); anything else is markdown text."""
+    body = json.loads(text[len(CARD_PREFIX):]) if text.startswith(CARD_PREFIX) else {'text': to_google_chat(text)}
+    response = httpx.post(f'{CHAT_API}/{space}/messages', json=body,
                           headers={'Authorization': 'Bearer ' + _token.get()}, timeout=15)
     response.raise_for_status()
     return response.json().get('name', '')
@@ -131,6 +136,11 @@ def queue_message(db, employee_id: int, text: str, update_request_id: int | None
                          check_in_id=check_in_id, text=text, status='Skipped' if dry_run else 'Pending'))
     db.flush()
     return True
+
+
+def queue_card(db, employee_id: int, message: dict) -> bool:
+    """Queue a card message (a dict with cardsV2 and fallbackText) to a linked employee."""
+    return queue_message(db, employee_id, CARD_PREFIX + json.dumps(message))
 
 
 def media_request(resource_name: str) -> tuple[str, dict]:

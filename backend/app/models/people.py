@@ -32,6 +32,9 @@ class Employee(Base):
     color: Mapped[str] = mapped_column(String(20), default='#5b6f8f')
     proactive_checkins: Mapped[bool] = mapped_column(Boolean, default=True)
     checkins_paused_until: Mapped[date | None] = mapped_column(Date, nullable=True)
+    brief_enabled: Mapped[bool] = mapped_column(Boolean, default=True)  # morning brief in Google Chat (managers, admins)
+    brief_time: Mapped[str] = mapped_column(String(5), default='09:30')  # HH:MM, organisation time
+    brief_sent_on: Mapped[date | None] = mapped_column(Date, nullable=True)
 
 class RefreshToken(Base):
     """One rotating refresh token. Tokens of one sign-in share a family_id;

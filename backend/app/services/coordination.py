@@ -176,6 +176,8 @@ def reply_to_request(db,user,request,body):
         check_in.status='Done'  # answered in the inbox; the check-in handler sets its own status afterwards
     from backend.app.services.work import notify
     notify(db,sender.id,f'update-response:{request.id}',f'{user.name} replied to your update request.',request.work_item_id)
+    from backend.app.channels import google_chat
+    google_chat.queue_message(db,sender.id,f'💬 {user.name} replied to your update request:\n{body.message[:1500]}')
     db.flush()
     return request
 

@@ -45,6 +45,9 @@ def workflow_tick():
     with SessionLocal() as db:
         run_workflows(db)
         run_check_ins(db)
+        from backend.app.services import briefing, manager_chat
+        briefing.run(db)
+        manager_chat.send_due_reminders(db)
         process_outbox(db)
 
 @asynccontextmanager

@@ -27,6 +27,7 @@ class WorkItem(Base):
     remaining_hours: Mapped[float] = mapped_column(Float, default=4)
     required_skills: Mapped[str] = mapped_column(Text, default='')
     confirmed_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
+    completed_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
     created_at: Mapped[datetime] = mapped_column(DateTime, default=now)
 
 class Commitment(Base):
