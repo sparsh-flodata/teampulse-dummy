@@ -334,7 +334,8 @@ def _parse_segment(db, employee, n: int, text: str, work, base: date) -> tuple[I
         if not person and not fields.get('blocker_what'):
             fields.pop('status')
             return (ItemUpdate(n=n, evidence=evidence, **fields) if fields else None), 'blocker_without_owner', {}
-    current_due = latest_commitment(db, work.id).due_date if work else None
+    current = latest_commitment(db, work.id) if work else None
+    current_due = current.due_date if current else None
     when = parse_date(text, base)
     slip = SLIP.search(text)
     if when and (slip or DATE_CUE.search(text)) and when != current_due:

@@ -125,7 +125,7 @@ def item_line(db, item) -> str:
         first = requester.name.split()[0] if requester else 'Someone'
         return f'{item["n"]}. `{short_title(_md(dep.deliverable))}` ({first} is waiting): {_due(dep.due_date)}'
     c = latest_commitment(db, work.id)
-    return f'{item["n"]}. `{short_title(_md(work.title))}`: {work.progress}%, {_due(c.due_date)}'
+    return f'{item["n"]}. `{short_title(_md(work.title))}`: {work.progress}%, ' + (_due(c.due_date) if c else 'no due date yet')
 
 
 def _example(count: int) -> str:
