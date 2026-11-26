@@ -8,7 +8,7 @@ import hashlib
 import json
 import logging
 import jwt
-from fastapi import APIRouter, Depends, HTTPException, Request
+from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, Request
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 from backend.app.channels import google_chat
@@ -225,7 +225,19 @@ def _not_registered(user: dict) -> str:
 
 
 @router.post('/api/integrations/google-chat/events', include_in_schema=False)
-async def google_chat_events(request: Request, db: Session = Depends(get_db)):
+def _flush_outbox():
+    """Runs after the response is sent: delivers what the event queued (a reply to a ping, the pings themselves)
+    now instead of on the next minute tick."""
+    from backend.app.db.session import SessionLocal
+    try:
+        with SessionLocal() as db:
+            google_chat.process_outbox(db)
+    except Exception:
+        log.exception('Immediate Google Chat delivery failed; the workflow tick will retry.')
+
+
+async def google_chat_events(request: Request, background: BackgroundTasks, db: Session = Depends(get_db)):
+    background.add_task(_flush_outbox)
     if not google_chat.inbound_enabled():
         raise HTTPException(404, 'Google Chat is not configured.')
     try:

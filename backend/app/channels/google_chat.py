@@ -31,6 +31,7 @@ SCOPE = 'https://www.googleapis.com/auth/chat.bot'
 MAX_ATTEMPTS = 5
 
 _jwks = {}
+_outbox_lock = threading.Lock()
 
 
 def inbound_enabled() -> bool:
@@ -150,9 +151,15 @@ def media_request(resource_name: str) -> tuple[str, dict]:
 
 
 def process_outbox(db, sender=send_message) -> int:
-    """Send pending Google Chat messages. Called from the workflow tick; returns the number sent."""
+    """Send pending Google Chat messages. Called from the workflow tick and right after each Chat event;
+    returns the number sent. The lock keeps the two callers from sending the same message twice."""
     if not outbound_enabled():
         return 0
+    with _outbox_lock:
+        return _process_outbox(db, sender)
+
+
+def _process_outbox(db, sender) -> int:
     sent = 0
     pending = db.scalars(select(OutboxMessage).where(OutboxMessage.channel == 'google_chat', OutboxMessage.status == 'Pending').order_by(OutboxMessage.id).limit(50))
     for message in list(pending):

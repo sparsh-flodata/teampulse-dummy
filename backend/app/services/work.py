@@ -84,7 +84,7 @@ def audit(db, user, message, work_id=None):
 
 # Workflow nudges that also go to Google Chat for people who connected it.
 # Update requests are sent by their own channel adapter.
-CHAT_MIRRORED = ('planning', 'weekly', 'due', 'overdue', 'dependency', 'escalation', 'requested', 'update-response', 'assigned', 'handover')
+CHAT_MIRRORED = ('planning', 'weekly', 'due', 'overdue', 'dependency', 'escalation', 'requested', 'assigned', 'handover')
 
 def notify(db, recipient, key, message, work_id=None):
     if recipient and not db.scalar(select(Notification.id).where(Notification.key == key)):

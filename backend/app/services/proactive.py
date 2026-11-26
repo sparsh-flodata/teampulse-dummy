@@ -270,6 +270,15 @@ def _fingerprint(message, work_id, recipient_ids) -> str:
     return hashlib.sha256(json.dumps([message, work_id, sorted(recipient_ids or [])]).encode()).hexdigest()
 
 
+QUESTION = re.compile(r"\?\s*$|^\s*(what|which|who|whom|whose|when|where|why|how|can|could|would|should|show|list|give|tell|explain)\b", re.I)
+PROGRESS_WORDS = re.compile(r"\d+\s*%|\b\d+(\.\d+)?\s*h(ours?|rs?)?\b|\b(done|finished|completed|blocked|waiting)\b", re.I)
+
+
+def looks_like_question(text: str) -> bool:
+    """A question or request to the bot, not an answer to a check-in: "what projects am I on?", "show my tasks"."""
+    return bool(QUESTION.search(text or '')) and not PROGRESS_WORDS.search(text or '')
+
+
 def _is_new_command(db, employee, text) -> bool:
     from backend.app.services.coordination import coordination_intent
     if text.lower().startswith('plan:'):
@@ -434,7 +443,8 @@ async def handle_inbound(db, employee, text, channel, request_id=None, *, work_i
     selected_elsewhere = False
     if check_in and work_id:
         selected_elsewhere = work_id not in {i['work_item_id'] for i in json.loads(check_in.items_json or '[]')}
-    if check_in and not recipient_ids and not selected_elsewhere and (chat_attachments or text) and not _is_new_command(db, employee, text):
+    if check_in and not recipient_ids and not selected_elsewhere and (chat_attachments or text) and not looks_like_question(text) \
+            and not _is_new_command(db, employee, text):
         result = await checkin_reply.handle(db, employee, check_in, text, channel=channel, chat_attachments=chat_attachments,
                                             chat_message=chat_message)
         if not result.get('handoff'):

@@ -1,4 +1,4 @@
-from fastapi import APIRouter,Depends,HTTPException
+from fastapi import APIRouter,BackgroundTasks,Depends,HTTPException
 from sqlalchemy import select,or_
 from sqlalchemy.orm import Session
 from backend.app.db.session import get_db
@@ -21,7 +21,9 @@ def request_updates(body:UpdateRequestCreate,user:Employee=Depends(current_user)
     return [serialize_request(db,r,user) for r in records]
 
 @router.post('/update-requests/{request_id}/reply')
-def reply(request_id:int,body:UpdateReply,user:Employee=Depends(current_user),db:Session=Depends(get_db)):
+def reply(request_id:int,body:UpdateReply,background:BackgroundTasks,user:Employee=Depends(current_user),db:Session=Depends(get_db)):
+    from backend.app.api.routes.integrations import _flush_outbox
+    background.add_task(_flush_outbox)  # the asker hears about the reply in Google Chat right away
     record=db.get(UpdateRequest,request_id)
     if not record or record.recipient_id!=user.id:raise HTTPException(404,'Update request not found.')
     record=reply_to_request(db,user,record,body)

@@ -16,7 +16,7 @@ from backend.app.models import Employee
 from backend.app.services.references import project_codes
 from backend.app.services.work import latest_commitment, today, visible_projects, visible_work
 
-ASK = re.compile(r'\b(status|statuses|progress report|overview|update me|where (are|do) (we|i) stand|how (is|are) .+ going|'
+ASK = re.compile(r'\b(status|statuses|progress report|overview|brief|summary|recap|snapshot|update me|where (are|do) (we|i) stand|how (is|are) .+ going|'
                  r'my projects|my tasks|my work|my team|team status|overdue|late|behind|at risk)\b', re.I)
 NOT_A_QUESTION = re.compile(r'\d+\s*%|\b\d+(\.\d+)?\s*(h|hrs?|hours?)\b|\b(done|finished|completed|mark|set|change|move|update (the|my) )', re.I)
 TEAM_ONLY = re.compile(r'\b(my team|team status|team\'?s|subordinates|reports|reportees|direct reports)\b', re.I)
