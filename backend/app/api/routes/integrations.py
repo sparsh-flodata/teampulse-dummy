@@ -224,7 +224,6 @@ def _not_registered(user: dict) -> str:
             f'Register with your work email{where}, then message me again.')
 
 
-@router.post('/api/integrations/google-chat/events', include_in_schema=False)
 def _flush_outbox():
     """Runs after the response is sent: delivers what the event queued (a reply to a ping, the pings themselves)
     now instead of on the next minute tick."""
@@ -236,6 +235,7 @@ def _flush_outbox():
         log.exception('Immediate Google Chat delivery failed; the workflow tick will retry.')
 
 
+@router.post('/api/integrations/google-chat/events', include_in_schema=False)
 async def google_chat_events(request: Request, background: BackgroundTasks, db: Session = Depends(get_db)):
     background.add_task(_flush_outbox)
     if not google_chat.inbound_enabled():
