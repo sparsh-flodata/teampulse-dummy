@@ -57,6 +57,9 @@ def _limit() -> tuple[int, int]:
         return 20, 10
 
 
+# Arithmetic ("89/34 = ?", "12*7") or maths verbs, refused unless the message is about work (task, hours, #id...).
+MATH = re.compile(r'\d\s*[+*/×÷^]\s*\d|\d\s*-\s*\d\s*=|\b(solve|calculate|compute|evaluate|integrate|derivative|equation|square root)\b', re.I)
+
 WHO_WHAT = re.compile(r"^\s*(who|what)(?:'s| is| was| are)\s+(.{2,60}?)\s*\??\s*$", re.I)
 WORK_WORDS = re.compile(r'\b(task|tasks|project|projects|status|deadline|due|left|pending|overdue|late|blocked|blocker|update|'
                         r'progress|brief|team|plan|priority|commitment|dependency|ping|work|next|my|our|me|this week|today)\b', re.I)
@@ -82,6 +85,9 @@ def check_input(employee, text: str, names=()) -> str | None:
     """A refusal for a message that should not reach the AI, or None to let it through.
     names: people, projects and tasks the person can see, so "who is pratham" passes and "who is modi" does not."""
     text = (text or '').strip()
+    if MATH.search(text) and not WORK_WORDS.search(text) and '#' not in text:
+        log.warning('🛡️ off-topic (maths) · employee=%s · %r', employee.id, text[:120])
+        return SCOPE_REPLY
     subject = _unknown_subject(text, names)
     if subject:
         log.warning('🛡️ off-topic (unknown subject %r) · employee=%s · %r', subject, employee.id, text[:120])
