@@ -71,12 +71,24 @@ async def provider_interpret(message, context, history):
               'Use an emoji only where it marks something: ✅ completed, 🟡 in progress or planned, 🔴 overdue or blocked, '
               '📅 a due date, ⚠️ a warning; at most one per line, none in short conversational replies. '
               'Write statuses with their exact names (Completed, In progress, Planned, Overdue, Blocked). Facts: ' + json.dumps(context))
-    async with httpx.AsyncClient(timeout=25) as client:
-        response = await client.post(base.rstrip('/') + '/chat/completions', headers={'Authorization': 'Bearer ' + key},
-            json={'model': model, 'messages': [{'role': 'system', 'content': system}] + history + [{'role': 'user', 'content': message}],
-                  'response_format': {'type': 'json_object'}})
-        response.raise_for_status()
-        return Interpretation.model_validate_json(response.json()['choices'][0]['message']['content'])
+    import time
+    import uuid
+    from backend.app.core import llm_log
+    call_id = uuid.uuid4().hex[:8]
+    messages = [{'role': 'system', 'content': system}] + history + [{'role': 'user', 'content': message}]
+    llm_log.log_request(call_id, model, base, messages)
+    started = time.monotonic()
+    try:
+        async with httpx.AsyncClient(timeout=25) as client:
+            response = await client.post(base.rstrip('/') + '/chat/completions', headers={'Authorization': 'Bearer ' + key},
+                json={'model': model, 'messages': messages, 'response_format': {'type': 'json_object'}})
+            response.raise_for_status()
+            content = response.json()['choices'][0]['message']['content']
+    except Exception as exc:
+        llm_log.log_error(call_id, time.monotonic() - started, exc)
+        raise
+    llm_log.log_response(call_id, time.monotonic() - started, content)
+    return Interpretation.model_validate_json(content)
 
 def offline_interpret(message, works, projects, selected):
     text = message.lower()
