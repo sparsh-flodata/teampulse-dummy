@@ -17,9 +17,13 @@ def _log():
     if _logger is None:
         LOG_DIR.mkdir(parents=True, exist_ok=True)
         _logger = logging.getLogger('teampulse.llm')
-        handler = logging.FileHandler(LOG_DIR / 'llm.log', encoding='utf-8')
-        handler.setFormatter(logging.Formatter('%(asctime)s  %(message)s'))
-        _logger.addHandler(handler)
+        formatter = logging.Formatter('%(asctime)s  %(message)s')
+        file_handler = logging.FileHandler(LOG_DIR / 'llm.log', encoding='utf-8')
+        file_handler.setFormatter(formatter)
+        console = logging.StreamHandler()  # shows in `docker compose logs app`
+        console.setFormatter(formatter)
+        _logger.addHandler(file_handler)
+        _logger.addHandler(console)
         _logger.setLevel(logging.INFO)
         _logger.propagate = False
     return _logger
