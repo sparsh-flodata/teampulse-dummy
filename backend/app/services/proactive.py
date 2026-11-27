@@ -474,6 +474,11 @@ async def handle_inbound(db, employee, text, channel, request_id=None, *, work_i
                 return _finish(db, employee, shown, question, request_id, fingerprint, steps=('attachments',))
     if not text:
         return _finish(db, employee, shown, HELP, request_id, fingerprint, steps=('guide',))
+    # Guardrails: off-topic, prompt injection and the per-person rate limit are refused before the AI is called.
+    from backend.app.services import guardrails
+    refusal = guardrails.check_input(employee, text)
+    if refusal:
+        return _finish(db, employee, shown, refusal, request_id, fingerprint, steps=('guardrail',))
     return await converse(db, employee, text, work_id, request_id, recipient_ids)
 
 
