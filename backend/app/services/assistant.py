@@ -88,7 +88,10 @@ async def provider_interpret(message, context, history):
         llm_log.log_error(call_id, time.monotonic() - started, exc)
         raise
     llm_log.log_response(call_id, time.monotonic() - started, content)
-    return Interpretation.model_validate_json(content)
+    data = json.loads(content)
+    if isinstance(data, dict):  # small models add extra keys (e.g. "system_message"); keep only the ones we use
+        data = {k: v for k, v in data.items() if k in ('reply', 'proposal')}
+    return Interpretation.model_validate(data)
 
 def offline_interpret(message, works, projects, selected):
     text = message.lower()
