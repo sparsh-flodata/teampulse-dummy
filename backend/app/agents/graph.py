@@ -40,7 +40,8 @@ AGENTS = {
     'dependency': 'Dependency agent', 'briefing': 'Briefing agent', 'model': 'Language model', 'guide': 'Assistant guide',
 }
 BLOCKER = re.compile(r'\b(blocked|block(?:ing|er)?|waiting (?:on|for)|depends? on|need[s]? .+ from)\b', re.I)
-TEAM_QUESTION = re.compile(r'\b(who|team|reports?|everyone|behind|at risk|overdue|blocked)\b', re.I)
+TEAM_QUESTION = re.compile(r'\b(team|reports?|everyone|behind|at risk|overdue|blocked)\b|'
+                           r'\bwho\b.*\b(behind|late|overdue|blocked|at risk|free|busy|working|pending|struggling|updated|completed|done|on track)\b', re.I)
 PERSONAL_SUMMARY = re.compile(r'(summar|priorit|week|today|commitment|my plate|my work|what should i)', re.I)
 
 

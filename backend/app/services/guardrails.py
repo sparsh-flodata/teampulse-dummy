@@ -57,9 +57,35 @@ def _limit() -> tuple[int, int]:
         return 20, 10
 
 
-def check_input(employee, text: str) -> str | None:
-    """A refusal for a message that should not reach the AI, or None to let it through."""
+WHO_WHAT = re.compile(r"^\s*(who|what)(?:'s| is| was| are)\s+(.{2,60}?)\s*\??\s*$", re.I)
+WORK_WORDS = re.compile(r'\b(task|tasks|project|projects|status|deadline|due|left|pending|overdue|late|blocked|blocker|update|'
+                        r'progress|brief|team|plan|priority|commitment|dependency|ping|work|next|my|our|me|this week|today)\b', re.I)
+
+
+def _unknown_subject(text: str, names) -> str | None:
+    """"who is modi" / "what is bitcoin": the subject is not a person, project or task here, nor a work word."""
+    m = WHO_WHAT.match(text)
+    if not m:
+        return None
+    subject = m.group(2).strip(' "\'').lower()
+    if WORK_WORDS.search(subject) or '#' in subject:
+        return None
+    words = set(re.findall(r'[a-z0-9]{3,}', subject))
+    for name in names:
+        name_words = set(re.findall(r'[a-z0-9]{3,}', name.lower()))
+        if words & name_words:
+            return None
+    return subject
+
+
+def check_input(employee, text: str, names=()) -> str | None:
+    """A refusal for a message that should not reach the AI, or None to let it through.
+    names: people, projects and tasks the person can see, so "who is pratham" passes and "who is modi" does not."""
     text = (text or '').strip()
+    subject = _unknown_subject(text, names)
+    if subject:
+        log.warning('🛡️ off-topic (unknown subject %r) · employee=%s · %r', subject, employee.id, text[:120])
+        return SCOPE_REPLY
     for pattern in INJECTION:
         if pattern.search(text):
             log.warning('🛡️ blocked prompt injection · employee=%s · %r', employee.id, text[:120])
