@@ -534,7 +534,7 @@ async def llm_extract(db, employee, thread: Thread, text: str, history: list[dic
               'Set is_reply=false when the message is not about these items. '
               + (f'The person is answering a question about item {focus}. ' if focus else '')
               + 'Today: ' + str(today()) + '. Items: ' + json.dumps(facts))
-    async with httpx.AsyncClient(timeout=20) as client:
+    async with httpx.AsyncClient(timeout=float(os.getenv("AI_TIMEOUT_SECONDS", "60"))) as client:
         response = await client.post(base.rstrip('/') + '/chat/completions', headers={'Authorization': 'Bearer ' + key},
                                      json={'model': model, 'temperature': 0, 'response_format': {'type': 'json_object'},
                                            'messages': [{'role': 'system', 'content': system}] + history[-6:] + [{'role': 'user', 'content': text}]})

@@ -85,7 +85,7 @@ async def provider_interpret(message, context, history):
     llm_log.log_request(call_id, model, base, messages)
     started = time.monotonic()
     try:
-        async with httpx.AsyncClient(timeout=25) as client:
+        async with httpx.AsyncClient(timeout=float(os.getenv("AI_TIMEOUT_SECONDS", "60"))) as client:
             response = await client.post(base.rstrip('/') + '/chat/completions', headers={'Authorization': 'Bearer ' + key},
                 json={'model': model, 'messages': messages, 'response_format': {'type': 'json_object'}})
             response.raise_for_status()
