@@ -5,7 +5,6 @@ import os
 import re
 from datetime import date
 from typing import Literal
-import httpx
 from pydantic import BaseModel, Field, ConfigDict, ValidationError
 from sqlalchemy import select, update
 from sqlalchemy.exc import IntegrityError
@@ -85,11 +84,8 @@ async def provider_interpret(message, context, history):
     llm_log.log_request(call_id, model, base, messages)
     started = time.monotonic()
     try:
-        async with httpx.AsyncClient(timeout=float(os.getenv("AI_TIMEOUT_SECONDS", "60"))) as client:
-            response = await client.post(base.rstrip('/') + '/chat/completions', headers={'Authorization': 'Bearer ' + key},
-                json={'model': model, 'messages': messages, 'response_format': {'type': 'json_object'}})
-            response.raise_for_status()
-            content = response.json()['choices'][0]['message']['content']
+        from backend.app.core import llm
+        content = await llm.chat_json(messages, name='assistant_model')
     except Exception as exc:
         llm_log.log_error(call_id, time.monotonic() - started, exc)
         raise
@@ -166,8 +162,11 @@ async def converse(db, user, message, work_id, request_id=None, recipient_ids=No
         return receipt_response(db, receipt, fingerprint)
 
     from backend.app.agents.graph import AGENTS, assistant_graph
+    from backend.app.core import tracing
+    # db and user stay in `configurable`: LangSmith copies only plain values from it into run metadata.
     state = await assistant_graph.ainvoke({'message': message, 'work_id': work_id, 'recipient_ids': recipient_ids or []},
-                                          config={'configurable': {'db': db, 'user': user}})
+                                          config={'configurable': {'db': db, 'user': user}, 'run_name': 'assistant_graph',
+                                                  'metadata': tracing.person(user) | {'request_id': request_id}})
     result = Interpretation.model_validate(state['interpretation'])
     mode = state['mode']
     action = None

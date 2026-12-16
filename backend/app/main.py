@@ -12,6 +12,7 @@ from backend.app.seed.pilot import seed
 from backend.app.db.migrations import migrate
 from backend.app.api.router import router
 from backend.app.core.config import FRONTEND_DIST, PUBLIC_HOST, PUBLIC_HOST_RESTRICTED, PUBLIC_PATHS
+from backend.app.core import tracing
 from backend.app.channels.google_chat import process_outbox
 from backend.app.services.proactive import run_check_ins
 
@@ -52,6 +53,8 @@ def workflow_tick():
 
 @asynccontextmanager
 async def lifespan(app):
+    import logging
+    logging.getLogger('teampulse.tracing').info(tracing.describe())
     migrate(engine)
     with SessionLocal() as db:
         seed(db)
@@ -65,6 +68,7 @@ async def lifespan(app):
     task.cancel()
     with suppress(asyncio.CancelledError):
         await task
+    tracing.flush()
 
 app = FastAPI(title='TeamPulse API', version='0.4.0', lifespan=lifespan)
 origins = os.getenv('ALLOWED_ORIGINS', 'http://127.0.0.1:5173,http://localhost:5173,http://127.0.0.1:8787,http://localhost:8787').split(',')

@@ -77,7 +77,9 @@ langgraph-prebuilt==1.1.1
 langgraph-sdk==0.4.12
     # via langgraph
 langsmith==0.14.17
-    # via langchain-core
+    # via
+    #   langchain-core
+    #   teampulse
 opentelemetry-api==1.45.2
     # via fastapi
 orjson==3.13.0

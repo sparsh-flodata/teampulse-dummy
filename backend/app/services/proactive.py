@@ -20,7 +20,7 @@ from zoneinfo import ZoneInfo
 from fastapi import HTTPException
 from sqlalchemy import select
 from sqlalchemy.exc import IntegrityError
-from backend.app.core import config
+from backend.app.core import config, tracing
 from backend.app.models import (
     AgentAction, CheckIn, Conversation, Dependency, Employee, MessageReceipt, Project, UpdateRequest, WorkItem, now,
 )
@@ -390,7 +390,29 @@ def _with_prefix(db, employee, request_id, result, prefix) -> dict:
 async def handle_inbound(db, employee, text, channel, request_id=None, *, work_id=None, recipient_ids=None,
                          chat_attachments=None, chat_message='') -> dict:
     """Every message from a person, from Google Chat or the in-app chat, goes through here first.
-    Returns {'reply': str (markdown subset), 'action': ...} in the same shape converse() returns."""
+    Returns {'reply': str (markdown subset), 'action': ...} in the same shape converse() returns.
+    With LangSmith tracing on, each call is one `chat_turn` trace in the person's thread (core/tracing.py)."""
+    return await _chat_turn(db, employee, text, channel, request_id, work_id=work_id, recipient_ids=recipient_ids,
+                            chat_attachments=chat_attachments, chat_message=chat_message,
+                            langsmith_extra={'metadata': tracing.person(employee) | {'channel': channel}, 'tags': [channel]})
+
+
+def _turn_inputs(inputs: dict) -> dict:
+    """What LangSmith records about a message: never the session, the ORM employee or raw Chat payloads."""
+    attachments = [a for a in (inputs.get('chat_attachments') or []) if isinstance(a, dict)]
+    return {'text': inputs.get('text'), 'channel': inputs.get('channel'), 'request_id': inputs.get('request_id'),
+            'work_id': inputs.get('work_id'), 'recipient_ids': inputs.get('recipient_ids'),
+            'attachments': [a.get('contentName') or a.get('name') or 'file' for a in attachments]}
+
+
+def _turn_outputs(outputs: dict) -> dict:
+    keep = ('reply', 'agent', 'steps', 'mode', 'auto_applied', 'action', 'duplicate')
+    return {k: outputs[k] for k in keep if k in (outputs or {})}
+
+
+@tracing.traceable(name='chat_turn', process_inputs=_turn_inputs, process_outputs=_turn_outputs)
+async def _chat_turn(db, employee, text, channel, request_id=None, *, work_id=None, recipient_ids=None,
+                     chat_attachments=None, chat_message='') -> dict:
     from backend.app.services.assistant import converse, receipt_response
     text = (text or '').strip()[:4000]
     chat_attachments = [a for a in (chat_attachments or []) if isinstance(a, dict)]

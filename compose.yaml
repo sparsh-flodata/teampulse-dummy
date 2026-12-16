@@ -40,6 +40,13 @@ services:
       TRANSCRIBE_MODEL: ${TRANSCRIBE_MODEL:-}
       TRANSCRIBE_BASE_URL: ${TRANSCRIBE_BASE_URL:-}
       TRANSCRIBE_API_KEY: ${TRANSCRIBE_API_KEY:-}
+      # LangSmith tracing of the chatbot (backend/app/core/tracing.py). Off unless LANGSMITH_TRACING=true.
+      LANGSMITH_TRACING: ${LANGSMITH_TRACING:-false}
+      LANGSMITH_API_KEY: ${LANGSMITH_API_KEY:-}
+      LANGSMITH_PROJECT: ${LANGSMITH_PROJECT:-teampulse}
+      LANGSMITH_ENDPOINT: ${LANGSMITH_ENDPOINT:-https://api.smith.langchain.com}
+      LANGSMITH_HIDE_INPUTS: ${LANGSMITH_HIDE_INPUTS:-false}
+      LANGSMITH_HIDE_OUTPUTS: ${LANGSMITH_HIDE_OUTPUTS:-false}
       # Proactive assistant (docs/PROACTIVE_ASSISTANT_PLAN.md): off, and in dry run, unless .env says otherwise.
       PROACTIVE_ENABLED: ${PROACTIVE_ENABLED:-false}
       PROACTIVE_DRY_RUN: ${PROACTIVE_DRY_RUN:-true}
