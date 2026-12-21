@@ -422,24 +422,24 @@ async def _chat_turn(db, employee, text, channel, request_id=None, *, work_id=No
     if receipt:
         return receipt_response(db, receipt, fingerprint)
     shown_text = text
-    text = references.expand(db, employee, text)  # "#190" / "#ARI" -> the full task or project name
+    text = tracing.span('expand_references', references.expand)(db, employee, text)  # "#190" / "#ARI" -> the full task or project name
     shown = shown_text or ('Sent ' + ', '.join(f['name'] for f in files.chat_files(chat_attachments)) if chat_attachments else '')
 
     # 1. Commands.
     cmd = text.lower().strip(' .!')
-    if not recipient_ids and (reply := _command(db, employee, cmd)) is not None:
+    if not recipient_ids and (reply := tracing.span('command', _command)(db, employee, cmd)) is not None:
         return _finish(db, employee, shown, reply, request_id, fingerprint, steps=('command',))
 
     # 1a. Projects, deadlines, pings, the morning brief, reminders (docs/CHAT_ACTIONS_PLAN.md, phase 1): records, no AI.
     if not recipient_ids and not chat_attachments and not work_id:
-        answer = manager_chat.handle(db, employee, text, confirming=newest_check_in(db, employee, ('Confirming',)) is not None)
+        answer = tracing.span('manager_chat', manager_chat.handle)(db, employee, text, confirming=newest_check_in(db, employee, ('Confirming',)) is not None)
         if answer:
             response = _finish(db, employee, shown, answer['reply'], request_id, fingerprint, steps=('manager_chat',))
             return response | ({'chat_message': answer['chat']} if answer.get('chat') else {})
 
     # 1b. Status questions ("status", "my team", "status of Atlas", "what's overdue"): answered from records, no AI.
     if not recipient_ids and not chat_attachments and not work_id:
-        sections = status_report.report(db, employee, manager_chat.normalize(text))
+        sections = tracing.span('status_report', status_report.report)(db, employee, manager_chat.normalize(text))
         if sections:
             response = _finish(db, employee, shown, status_report.to_markdown(sections), request_id, fingerprint, steps=('status_report',))
             return response | {'report': sections}
@@ -447,7 +447,7 @@ async def _chat_turn(db, employee, text, channel, request_id=None, *, work_id=No
     # 2. A pending confirmation: yes applies, no dismisses, anything else is read again.
     confirming = newest_check_in(db, employee, ('Confirming',))
     if confirming and not recipient_ids and not chat_attachments and (YES.match(text) or NO.match(text)):
-        reply = checkin_reply.resolve_confirmation(db, employee, confirming, bool(YES.match(text)))
+        reply = tracing.span('checkin_confirmation', checkin_reply.resolve_confirmation)(db, employee, confirming, bool(YES.match(text)))
         return _finish(db, employee, shown, reply, request_id, fingerprint, steps=('checkin', 'confirmation'))
 
     # 3. A reply to an open check-in.
@@ -457,7 +457,7 @@ async def _chat_turn(db, employee, text, channel, request_id=None, *, work_id=No
     if check_in and check_in.kind == 'file':
         answer = _file_answer(db, check_in, text)
         if answer:
-            result = await checkin_reply.handle(db, employee, check_in, answer, channel=channel, chat_attachments=chat_attachments,
+            result = await tracing.span('checkin_reply', checkin_reply.handle)(db, employee, check_in, answer, channel=channel, chat_attachments=chat_attachments,
                                                 chat_message=chat_message)
             return _finish(db, employee, shown, result['reply'], request_id, fingerprint, actions=result['actions'],
                            auto_applied=result['auto_applied'], mode=result['mode'])
@@ -467,7 +467,7 @@ async def _chat_turn(db, employee, text, channel, request_id=None, *, work_id=No
         selected_elsewhere = work_id not in {i['work_item_id'] for i in json.loads(check_in.items_json or '[]')}
     if check_in and not recipient_ids and not selected_elsewhere and (chat_attachments or text) and not looks_like_question(text) \
             and not _is_new_command(db, employee, text):
-        result = await checkin_reply.handle(db, employee, check_in, text, channel=channel, chat_attachments=chat_attachments,
+        result = await tracing.span('checkin_reply', checkin_reply.handle)(db, employee, check_in, text, channel=channel, chat_attachments=chat_attachments,
                                             chat_message=chat_message)
         if not result.get('handoff'):
             return _finish(db, employee, shown, result['reply'], request_id, fingerprint, actions=result['actions'],
@@ -499,7 +499,7 @@ async def _chat_turn(db, employee, text, channel, request_id=None, *, work_id=No
     # Guardrails: off-topic, prompt injection and the per-person rate limit are refused before the AI is called.
     from backend.app.services import guardrails
     from backend.app.services.assistant import known_names
-    refusal = guardrails.check_input(employee, text, known_names(db, employee))
+    refusal = tracing.span('guardrails', guardrails.check_input)(employee, text, known_names(db, employee))
     if refusal:
         return _finish(db, employee, shown, refusal, request_id, fingerprint, steps=('guardrail',))
     return await converse(db, employee, text, work_id, request_id, recipient_ids)
