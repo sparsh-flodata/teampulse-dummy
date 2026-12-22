@@ -19,7 +19,10 @@ def chat_history(user: Employee = Depends(current_user), db: Session = Depends(g
 
 @router.post('/api/assistant/chat')
 async def chat(body: ChatInput, user: Employee = Depends(current_user), db: Session = Depends(get_db)):
-    return await handle_inbound(db, user, body.message, 'in_app', body.request_id, work_id=body.work_item_id, recipient_ids=body.recipient_ids)
+    reply_to = {'check_in_id': body.reply_to_check_in_id, 'update_request_id': body.reply_to_request_id} \
+        if body.reply_to_check_in_id or body.reply_to_request_id else None
+    return await handle_inbound(db, user, body.message, 'in_app', body.request_id, work_id=body.work_item_id,
+                                recipient_ids=body.recipient_ids, reply_to=reply_to)
 
 @router.post('/api/assistant/actions/{action_id}/decide')
 def decide(action_id: int, body: Decision, user: Employee = Depends(current_user), db: Session = Depends(get_db)):

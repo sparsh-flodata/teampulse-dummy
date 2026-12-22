@@ -309,7 +309,7 @@ async def google_chat_events(request: Request, background: BackgroundTasks, db: 
     # Commands, a pending yes/no, a reply to a check-in or manager request, else the assistant (plan 6).
     try:
         result = await handle_inbound(db, employee, text[:4000], 'google_chat', request_id,
-                                      chat_attachments=attachments, chat_message=message.get('name') or '')
+                                      chat_attachments=attachments, chat_message=message.get('name') or '', reply_to=reply_to)
     except HTTPException as exc:
         db.rollback()
         return _reply(f'{exc.detail}', addon)
@@ -317,8 +317,9 @@ async def google_chat_events(request: Request, background: BackgroundTasks, db: 
         message = result['chat_message']
         return {'hostAppDataAction': {'chatDataAction': {'createMessageAction': {'message': message}}}} if addon else message
     if result.get('report'):
-        custom = _layout_reply(db, employee, text, addon)
-        return _with_project_buttons(db, employee, text, custom or _report_reply(result['report'], addon))
+        asked = result.get('command') or text  # what the router read the message as, e.g. "status of Atlas Retail"
+        custom = _layout_reply(db, employee, asked, addon)
+        return _with_project_buttons(db, employee, asked, custom or _report_reply(result['report'], addon))
     answer = result.get('reply', '')
     action = result.get('action')
     if heard:  # show what was heard, so a misheard word is easy to spot (and `undo` covers it)
@@ -341,3 +342,8 @@ def google_chat_disconnect(user: Employee = Depends(current_user), db: Session =
         db.delete(link)
         db.commit()
     return google_chat.status() | {'connected': False, 'connected_at': None}
+    # Only a reply to the bot's message (Quote in reply, or a reply in its thread) answers a ping or a check-in.
+    from backend.app.services.proactive import reply_target
+    quoted = (message.get('quotedMessageMetadata') or {}).get('name') or ''
+    thread = (message.get('thread') or {}).get('name') or '' if message.get('threadReply') else ''
+    reply_to = reply_target(db, employee, quoted, thread)

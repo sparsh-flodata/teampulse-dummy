@@ -34,6 +34,8 @@ from backend.app.services.work import ACTIVE, OPEN_DEP, business_day, latest_com
 log = logging.getLogger('teampulse.checkin')
 
 OPEN_STATES = ('Open', 'Clarifying', 'Confirming')
+REPLY_HOW = 'Reply to this message (Quote in reply) in your own words'
+ASKED_STATES = ('Clarifying', 'Confirming')  # the bot asked a question inside a check-in someone replied to
 REQUEST_ITEMS = 6
 REQUEST_DAYS = 7
 FILE_QUESTION_HOURS = 24
@@ -139,7 +141,7 @@ def compose_daily(db, person, items, local: datetime | None = None) -> str:
     things = '1 thing' if len(items) == 1 else f'{len(items)} things'
     lines = '\n'.join(item_line(db, i) for i in items)
     return (f'{greeting}, {first}. A quick check on {things}:\n\n{lines}\n\n'
-            f'Reply in your own words, for example {_example(len(items))}.\nSay `pause` to skip check-ins until tomorrow.')
+            f'{REPLY_HOW}, for example {_example(len(items))}.\nSay `pause` to skip check-ins until tomorrow.')
 
 
 # ---- Outbound -------------------------------------------------------------------------------------
@@ -199,7 +201,7 @@ def run_check_ins(db, at: datetime | None = None) -> int:
             continue  # another tick or process won the race
         db.add(Conversation(employee_id=person.id, role='assistant', message=text, agent=AGENT))
         things = '1 commitment needs' if len(items) == 1 else f'{len(items)} commitments need'
-        notify(db, person.id, f'checkin:{check_in.id}', f'Daily check-in: {things} your word. Reply in AI chat.')
+        notify(db, person.id, f'checkin:{check_in.id}', f'Daily check-in: {things} your word. Reply to the check-in message.')
         google_chat.queue_message(db, person.id, text, check_in_id=check_in.id, dry_run=config.PROACTIVE_DRY_RUN)
         db.commit()
         created += 1
@@ -239,7 +241,7 @@ def request_items_text(db, check_in) -> str:
     if not items:
         return ''
     example = _example(len(items))
-    return 'Your work:\n' + '\n'.join(item_line(db, i) for i in items) + f'\n\nReply in your own words, for example {example}.'
+    return 'Your work:\n' + '\n'.join(item_line(db, i) for i in items) + f'\n\n{REPLY_HOW}, for example {example}.'
 
 
 def record_request_message(db, check_in, sender, request):
@@ -262,6 +264,63 @@ def newest_check_in(db, employee, states=OPEN_STATES, skip_kind: str | None = No
             if not request or request.status == 'Cancelled':
                 continue
         return check_in
+    return None
+
+
+def reply_target(db, employee, quoted: str = '', thread: str = '') -> dict | None:
+    """The bot message a Google Chat message replies to (quoted, or in its thread): {'update_request_id', 'check_in_id'}."""
+    from backend.app.models import OutboxMessage
+    if not quoted and not thread:
+        return None
+    match = (OutboxMessage.chat_message_name == quoted) if quoted else (OutboxMessage.chat_thread_name == thread)
+    sent = db.scalar(select(OutboxMessage).where(OutboxMessage.employee_id == employee.id, OutboxMessage.status == 'Sent', match)
+                     .order_by(OutboxMessage.id.desc()))
+    if not sent or not (sent.update_request_id or sent.check_in_id):
+        return None
+    return {'update_request_id': sent.update_request_id, 'check_in_id': sent.check_in_id}
+
+
+def relay_reply(db, employee, request, text) -> str:
+    """Send the message to the person who asked, as the answer to their request (or as a follow-up to it)."""
+    from backend.app.channels import google_chat
+    from backend.app.schemas import UpdateReply
+    from backend.app.services.coordination import reply_to_request
+    sender = db.get(Employee, request.requester_id)
+    name = sender.name if sender else 'the requester'
+    if request.status == 'Responded':
+        if not sender or not sender.active:
+            return f'I couldn\'t send that to {name}: they are no longer active.'
+        request.response = ((request.response or '') + '\n' + text.strip())[:8000]
+        notify(db, sender.id, f'update-response:{request.id}:{now().timestamp()}', f'{employee.name} added to their reply.', request.work_item_id)
+        google_chat.queue_message(db, sender.id, f'💬 {employee.name} added to their reply:\n{text.strip()[:1500]}')
+        return f'Thanks. I sent that to {name} too.'
+    try:
+        with db.begin_nested():
+            reply_to_request(db, employee, request, UpdateReply(message=text.strip()[:4000]))
+    except HTTPException as exc:
+        return f'I couldn\'t send that to {name}: {exc.detail}'
+    return f'Thanks. I sent your reply to {name}.'
+
+
+async def _explicit_reply(db, employee, reply_to, typed, text, channel, chat_attachments, chat_message) -> dict | None:
+    """Answer the ping, request or check-in the message replies to. None when the target is not this person's."""
+    request = db.get(UpdateRequest, reply_to['update_request_id']) if reply_to.get('update_request_id') else None
+    if request and (request.recipient_id != employee.id or request.status == 'Cancelled'):
+        request = None
+    check_in = db.get(CheckIn, reply_to['check_in_id']) if reply_to.get('check_in_id') else None
+    if not check_in and request:
+        check_in = db.scalar(select(CheckIn).where(CheckIn.update_request_id == request.id))
+    if check_in and (check_in.employee_id != employee.id or check_in.status not in OPEN_STATES or check_in.expires_at <= now()):
+        check_in = None
+    if check_in:
+        result = await tracing.span('checkin_reply', checkin_reply.handle)(db, employee, check_in, text, channel=channel,
+                                                                         chat_attachments=chat_attachments, chat_message=chat_message)
+        if not result.get('handoff'):
+            return result
+    if request:
+        return {'reply': relay_reply(db, employee, request, typed)}
+    if reply_to.get('check_in_id') or reply_to.get('update_request_id'):
+        return {'reply': 'That request is closed or has expired, so I didn\'t send your reply. Message me normally for anything else.'}
     return None
 
 
@@ -388,12 +447,12 @@ def _with_prefix(db, employee, request_id, result, prefix) -> dict:
 
 
 async def handle_inbound(db, employee, text, channel, request_id=None, *, work_id=None, recipient_ids=None,
-                         chat_attachments=None, chat_message='') -> dict:
+                         chat_attachments=None, chat_message='', reply_to: dict | None = None) -> dict:
     """Every message from a person, from Google Chat or the in-app chat, goes through here first.
     Returns {'reply': str (markdown subset), 'action': ...} in the same shape converse() returns.
     With LangSmith tracing on, each call is one `chat_turn` trace in the person's thread (core/tracing.py)."""
     return await _chat_turn(db, employee, text, channel, request_id, work_id=work_id, recipient_ids=recipient_ids,
-                            chat_attachments=chat_attachments, chat_message=chat_message,
+                            chat_attachments=chat_attachments, chat_message=chat_message, reply_to=reply_to,
                             langsmith_extra={'metadata': tracing.person(employee) | {'channel': channel}, 'tags': [channel]})
 
 
@@ -412,7 +471,7 @@ def _turn_outputs(outputs: dict) -> dict:
 
 @tracing.traceable(name='chat_turn', process_inputs=_turn_inputs, process_outputs=_turn_outputs)
 async def _chat_turn(db, employee, text, channel, request_id=None, *, work_id=None, recipient_ids=None,
-                     chat_attachments=None, chat_message='') -> dict:
+                     chat_attachments=None, chat_message='', reply_to: dict | None = None) -> dict:
     from backend.app.services.assistant import converse, receipt_response
     text = (text or '').strip()[:4000]
     chat_attachments = [a for a in (chat_attachments or []) if isinstance(a, dict)]
@@ -430,19 +489,30 @@ async def _chat_turn(db, employee, text, channel, request_id=None, *, work_id=No
     if not recipient_ids and (reply := tracing.span('command', _command)(db, employee, cmd)) is not None:
         return _finish(db, employee, shown, reply, request_id, fingerprint, steps=('command',))
 
-    # 1a. Projects, deadlines, pings, the morning brief, reminders (docs/CHAT_ACTIONS_PLAN.md, phase 1): records, no AI.
-    if not recipient_ids and not chat_attachments and not work_id:
-        answer = tracing.span('manager_chat', manager_chat.handle)(db, employee, text, confirming=newest_check_in(db, employee, ('Confirming',)) is not None)
+    # 1. An explicit reply to a message the bot sent (a ping, an update request, a check-in): only these answer it.
+    if reply_to and not recipient_ids:
+        answered = await _explicit_reply(db, employee, reply_to, shown_text or text, text, channel, chat_attachments, chat_message)
+        if answered:
+            return _finish(db, employee, shown, answered['reply'], request_id, fingerprint, actions=answered.get('actions', ()),
+                           auto_applied=answered.get('auto_applied', False), mode=answered.get('mode', 'offline'), steps=('reply',))
+
+    # 1a/1b. Records answers: projects, deadlines, pings, the brief, reminders, status reports (no AI writes).
+    #    With a model configured it decides what the message asks for (services/intent.py); a word like "status"
+    #    alone no longer picks the answer. Without one, the keyword handlers read the message as before.
+    command = None
+    if not recipient_ids and not chat_attachments and not work_id and text:
+        from backend.app.services import intent
+        routed = await tracing.span('intent_route', intent.route)(db, employee, text)
+        command = text if routed is intent.OFFLINE else routed.command
+    if command:
+        answer = tracing.span('manager_chat', manager_chat.handle)(db, employee, command, confirming=newest_check_in(db, employee, ('Confirming',)) is not None)
         if answer:
             response = _finish(db, employee, shown, answer['reply'], request_id, fingerprint, steps=('manager_chat',))
-            return response | ({'chat_message': answer['chat']} if answer.get('chat') else {})
-
-    # 1b. Status questions ("status", "my team", "status of Atlas", "what's overdue"): answered from records, no AI.
-    if not recipient_ids and not chat_attachments and not work_id:
-        sections = tracing.span('status_report', status_report.report)(db, employee, manager_chat.normalize(text))
+            return response | ({'chat_message': answer['chat']} if answer.get('chat') else {}) | {'command': command}
+        sections = tracing.span('status_report', status_report.report)(db, employee, manager_chat.normalize(command))
         if sections:
             response = _finish(db, employee, shown, status_report.to_markdown(sections), request_id, fingerprint, steps=('status_report',))
-            return response | {'report': sections}
+            return response | {'report': sections, 'command': command}
 
     # 2. A pending confirmation: yes applies, no dismisses, anything else is read again.
     confirming = newest_check_in(db, employee, ('Confirming',))
@@ -450,10 +520,11 @@ async def _chat_turn(db, employee, text, channel, request_id=None, *, work_id=No
         reply = tracing.span('checkin_confirmation', checkin_reply.resolve_confirmation)(db, employee, confirming, bool(YES.match(text)))
         return _finish(db, employee, shown, reply, request_id, fingerprint, steps=('checkin', 'confirmation'))
 
-    # 3. A reply to an open check-in.
+    # 3. The answer to a question the bot just asked inside a check-in it was replied to (Clarifying, Confirming).
+    #    A check-in nobody has replied to yet (Open) is answered only by an explicit reply (step 1).
     #    A pending "which commitment is this file for?" is answered by a number or by naming the commitment.
     #    Anything else leaves that question open (the file is not dropped; it expires with the question) and moves on.
-    check_in = newest_check_in(db, employee)
+    check_in = newest_check_in(db, employee, ASKED_STATES)
     if check_in and check_in.kind == 'file':
         answer = _file_answer(db, check_in, text)
         if answer:
@@ -461,7 +532,7 @@ async def _chat_turn(db, employee, text, channel, request_id=None, *, work_id=No
                                                 chat_message=chat_message)
             return _finish(db, employee, shown, result['reply'], request_id, fingerprint, actions=result['actions'],
                            auto_applied=result['auto_applied'], mode=result['mode'])
-        check_in = newest_check_in(db, employee, skip_kind='file')
+        check_in = newest_check_in(db, employee, ASKED_STATES, skip_kind='file')
     selected_elsewhere = False
     if check_in and work_id:
         selected_elsewhere = work_id not in {i['work_item_id'] for i in json.loads(check_in.items_json or '[]')}

@@ -1161,7 +1161,7 @@ async def handle(db, employee, check_in, text: str, *, channel: str, chat_attach
     if check_in.status == 'Open' and turn.saved and not waiting:
         left = [str(i['n']) for i in thread.items if i['n'] not in pending['answered']]
         if left:
-            parts.append(f'Still open: {", ".join(left)}. Reply when you can.')
+            parts.append(f'Still open: {", ".join(left)}. Reply to the check-in message when you can.')
     if turn.saved and undo_available(db, employee):
         parts.append('Say `undo` to reverse this.')
     return {'reply': '\n\n'.join(p for p in parts if p), 'actions': waiting, 'auto_applied': bool(turn.saved), 'mode': mode, 'handoff': False}

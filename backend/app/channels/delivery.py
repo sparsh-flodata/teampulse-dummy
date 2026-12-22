@@ -36,7 +36,7 @@ class GoogleChatChannel:
         InAppChannel().prepare(db, request, sender, recipient)
         where = f'or open your inbox: {app_link("/chat")}' if app_link('/chat') else 'or answer in your TeamPulse inbox'
         text = (f'{sender.name} asked for an update:\n{request.prompt}\n\n'
-                f'Reply here in a sentence, {where}')
+                f'Reply to this message (Quote in reply) to answer, {where}')
         from sqlalchemy import select
         from backend.app.models import CheckIn
         from backend.app.services.proactive import request_items_text

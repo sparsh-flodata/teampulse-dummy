@@ -19,15 +19,21 @@ def chat(ctx, monkeypatch):
     monkeypatch.setattr(google_chat, 'outbound_enabled', lambda: True)
     monkeypatch.setattr(google_chat, 'verify_event', lambda header: {'iss': google_chat.CHAT_ISSUER} if header == 'Bearer google' else (_ for _ in ()).throw(jwt.InvalidTokenError()))
     sent = []
-    monkeypatch.setattr(google_chat, 'send_message', lambda space, text: sent.append((space, text)) or 'spaces/x/messages/y')
+
+    def send(space, text):
+        sent.append((space, text))
+        return {'name': f'{space}/messages/bot{len(sent)}', 'thread': {'name': f'{space}/threads/bot{len(sent)}'}}
+    monkeypatch.setattr(google_chat, 'send_message', send)
     c, sessions = ctx
     return c, sessions, sent
 
 
-def event(kind, email, text=None, space_type='DM', name='spaces/m/messages/1'):
+def event(kind, email, text=None, space_type='DM', name='spaces/m/messages/1', quote=None):
     body = {'type': kind, 'user': {'name': 'users/' + email.split('@')[0], 'email': email}, 'space': {'name': 'spaces/' + email.split('@')[0], 'type': space_type}}
     if text is not None:
         body['message'] = {'name': name, 'text': text, 'argumentText': text}
+        if quote:  # "Quote in reply" on one of the bot's messages
+            body['message']['quotedMessageMetadata'] = {'name': quote, 'lastUpdateTime': '2026-12-21T10:00:00Z'}
     return body
 
 
@@ -56,7 +62,7 @@ def test_linking_needs_a_registered_company_email_and_a_dm(chat):
     assert c.get('/api/integrations/google-chat').json()['connected'] is False
 
 
-def test_update_request_goes_out_in_chat_and_the_next_dm_answers_it(chat):
+def test_update_request_goes_out_in_chat_and_a_quote_reply_answers_it(chat):
     c, sessions, sent = chat
     post(c, event('ADDED_TO_SPACE', 'rahul@teampulse.local'))
     login(c)
@@ -66,10 +72,18 @@ def test_update_request_goes_out_in_chat_and_the_next_dm_answers_it(chat):
         assert google_chat.process_outbox(db) == 1
         assert db.scalar(select(OutboxMessage)).status == 'Sent'
     assert sent[0][0] == 'spaces/rahul' and 'asked for an update' in sent[0][1]
-    answer = post(c, event('MESSAGE', 'rahul@teampulse.local', 'About 70% done, the review is tomorrow.', name='spaces/rahul/messages/9'))
+    with sessions() as db:
+        bot_message = db.scalar(select(OutboxMessage)).chat_message_name
+    # A plain DM is not the answer: only a reply to the request message is.
+    post(c, event('MESSAGE', 'rahul@teampulse.local', 'Working on the schema today', name='spaces/rahul/messages/8'))
+    with sessions() as db:
+        assert db.get(UpdateRequest, request['id']).status == 'Delivered'
+    answer = post(c, event('MESSAGE', 'rahul@teampulse.local', 'About 70% done, the review is tomorrow.', name='spaces/rahul/messages/9',
+                           quote=bot_message))
     assert answer.json()['text'].startswith('Thanks. I sent your update to')
     # Google retries the same message: it counts once.
-    assert post(c, event('MESSAGE', 'rahul@teampulse.local', 'About 70% done, the review is tomorrow.', name='spaces/rahul/messages/9')).json() == answer.json()
+    assert post(c, event('MESSAGE', 'rahul@teampulse.local', 'About 70% done, the review is tomorrow.', name='spaces/rahul/messages/9',
+                         quote=bot_message)).json() == answer.json()
     with sessions() as db:
         saved = db.get(UpdateRequest, request['id'])
         assert saved.status == 'Responded' and saved.response.startswith('About 70%')

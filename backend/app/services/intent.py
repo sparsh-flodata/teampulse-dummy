@@ -1,0 +1,108 @@
+"""What a chat message asks for, read by the configured model instead of keyword matching.
+
+The model maps the message to one canonical command (below), or to none. The records handlers
+(manager_chat, status_report) then answer the canonical command, so every number still comes from the
+database and the model never writes. A command that does not match a template exactly is ignored.
+
+With no model configured, or when the call fails, route() returns OFFLINE and the caller falls back to the
+keyword handlers on the original text.
+"""
+import json
+import logging
+import re
+from dataclasses import dataclass
+import httpx
+from sqlalchemy import select
+from backend.app.models import Employee
+from backend.app.services.work import visible_projects
+
+log = logging.getLogger('teampulse.intent')
+
+_NAME = r"[^\s:()#][^:()#]{0,79}?"
+_NOTE = r"(?::\s*.{1,300})?"
+_WINDOW = r"(?:today|tomorrow|this week|next week|this month)"
+
+# (template shown to the model, the exact pattern its output must match)
+COMMANDS = [
+    ('status', r'status'),
+    ('my team status', r'my team status'),
+    ('overdue', r'overdue'),
+    ('most overdue', r'most overdue'),
+    ('status of <project>', rf'status of {_NAME}'),
+    ('due <today|tomorrow|this week|next week|this month>', rf'due {_WINDOW}'),
+    ('team due <today|tomorrow|this week|next week|this month>', rf'team due {_WINDOW}'),
+    ('who is working on <project>', rf'who is working on {_NAME}'),
+    ('unassigned in <project>', rf'unassigned in {_NAME}'),
+    ('blocked in <project>', rf'blocked in {_NAME}'),
+    ('when will <project> finish', rf'when will {_NAME} finish'),
+    ('overdue in <project>', rf'overdue in {_NAME}'),
+    ('completed this week in <project>', rf'completed this week in {_NAME}'),
+    ('due <window> in <project>', rf'due {_WINDOW} in {_NAME}'),
+    ("what's left in <project>", rf"what's left in {_NAME}"),
+    ('all projects', r'all projects'),
+    ('projects behind', r'projects behind'),
+    ('compare projects', r'compare projects'),
+    ('brief', r'brief'),
+    ('brief on', r'brief on'),
+    ('brief off', r'brief off'),
+    ('brief at <HH:MM>', r'brief at \d{1,2}(?::\d{2})?\s*(?:am|pm)?'),
+    ('ping status', r'ping status'),
+    ('ping <person full name>[: <message for them>]', rf'ping {_NAME}{_NOTE}'),
+    ('ping <person full name> about (#<task id>)[: <message>]', rf'ping {_NAME} about \(#\d+\){_NOTE}'),
+    ('ping the <project> team for updates[: <message>]', rf'ping the {_NAME} team for updates{_NOTE}'),
+    ('ping everyone with overdue tasks[: <message>]', rf'ping everyone with overdue tasks{_NOTE}'),
+    ('ping everyone due <today|tomorrow>[: <message>]', rf'ping everyone due (?:today|tomorrow){_NOTE}'),
+    ('remind me <when> about <what>', r'remind me .{3,300}'),
+    ('thanks', r'thanks'),
+]
+_PATTERNS = [re.compile(p, re.I | re.S) for _, p in COMMANDS]
+
+OFFLINE = object()  # no model: use the keyword handlers
+
+
+@dataclass(frozen=True)
+class Route:
+    command: str | None  # canonical command for the records handlers; None: the message is for the assistant
+
+
+def valid(command: str) -> bool:
+    return any(p.fullmatch(command.strip()) for p in _PATTERNS)
+
+
+def _system(db, user) -> str:
+    projects = [p.name for p in visible_projects(db, user)]
+    people = [p.name for p in db.scalars(select(Employee).where(Employee.active.is_(True))) if p.id != user.id]
+    return (
+        'You route one chat message in TeamPulse, a work tracker. Decide if it is exactly one of these commands, '
+        'and if so return it filled in; otherwise return null.\n'
+        + '\n'.join(f'- {t}' for t, _ in COMMANDS)
+        + '\nRules:\n'
+        '- Return a command only when the message clearly asks for that whole thing. A message that merely contains a '
+        'word like "status", "update", "due", "overdue", "brief" or "ping" is not a command by itself: '
+        '"what is the status code for the login error?", "I updated the status field", "the brief from the client" '
+        'and "is the API due to change?" are null.\n'
+        '- Use project and person names exactly as listed below. If the name is unclear, return null.\n'
+        '- "ping" means asking a person for an update or sending them a message; copy their message for the person verbatim after ":".\n'
+        '- Reports of the person\'s own progress ("80% done", "finished the API") and questions that need reasoning, '
+        'advice or several facts combined are null.\n'
+        '- "thanks" is only for a message that is nothing but thanks or acknowledgement.\n'
+        f'Projects: {json.dumps(projects)}\nPeople: {json.dumps(people)}\n'
+        'Respond with ONLY JSON: {"command": "<command>" | null}'
+    )
+
+
+async def route(db, user, text: str):
+    """Route(command) or Route(None) when the model decided; OFFLINE when there is no model or it failed."""
+    from backend.app.core import llm
+    if not llm.configured():
+        return OFFLINE
+    try:
+        content = await llm.chat_json([{'role': 'system', 'content': _system(db, user)}, {'role': 'user', 'content': text[:2000]}],
+                                      name='intent_route', temperature=0)
+        command = json.loads(content).get('command')
+    except (httpx.HTTPError, ValueError, KeyError, IndexError, AttributeError):
+        log.warning('Intent routing failed; using the keyword fallback.')
+        return OFFLINE
+    if isinstance(command, str) and valid(command):
+        return Route(command.strip())
+    return Route(None)

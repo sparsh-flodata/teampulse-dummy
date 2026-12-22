@@ -396,6 +396,8 @@ def ping_targets(db, user, kind: str, target: str):
         if not owner or owner == user.id:
             continue
         by_person[owner].append(r)
+    if kind == 'person' and not rows and int(target) != user.id:
+        by_person[int(target)] = []  # nothing open: still ask them, a ping is a message, not only about tasks
     for pid in list(by_person):
         person = people.get(pid)
         if not person or not person.active:
@@ -404,8 +406,6 @@ def ping_targets(db, user, kind: str, target: str):
         elif _recently_asked(db, user, pid):
             skipped.append((person.name, f'already asked in the last {PING_COOLDOWN_HOURS}h'))
             del by_person[pid]
-    if kind == 'person' and not rows:
-        return title, {}, [], f'{ctx["person_name"](int(target))} has no pending tasks in your view.'
     return title, dict(by_person), skipped, None
 
 
@@ -413,7 +413,7 @@ def _prompt(kind, title, note) -> str:
     base = {'project': f'Update on {title}: please share progress on your pending tasks there.',
             'overdue': 'Some of your tasks are overdue: please share where they stand, and a new date if one is needed.',
             'due': f'You have {title}: are they on track?',
-            'person': 'Please share an update on your pending tasks.',
+            'person': 'Please share an update on your work.',
             'task': f'Please share an update on {title}.'}[kind]
     return base + (f'\n“{note}”' if note else '')
 

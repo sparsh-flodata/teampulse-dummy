@@ -20,7 +20,8 @@ def test_every_step_of_a_turn_is_a_named_span_with_its_inputs_and_outputs(ctx, m
 
     [turn] = rec.named('chat_turn')
     children = {r['name']: r for r in rec.recorded.values() if str(r.get('parent_run_id')) == turn['id']}
-    assert {'expand_references', 'command', 'manager_chat', 'status_report', 'guardrails', 'assistant_graph'} <= set(children)
+    # The model routed the message to the assistant, so the records handlers (manager_chat, status_report) never ran.
+    assert {'expand_references', 'command', 'intent_route', 'guardrails', 'assistant_graph'} <= set(children)
     guard = children['guardrails']
     assert guard['inputs']['text'] == 'Summarize my commitments for this week'
     assert guard['inputs']['employee'] == f'Employee #{employee.id}'      # a label, not the row

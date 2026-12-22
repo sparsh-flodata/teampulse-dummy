@@ -95,7 +95,11 @@ def route(state: AssistantState, config) -> AssistantState:
     db, user = _ctx(config)
     text, ctx = state['message'], state['context']
     selected = ctx['selected_work_item_id']
-    if coordination_intent(db, user, text, state.get('recipient_ids')):
+    # With a model, it reads the message (it can propose request_updates itself); keywords decide only offline,
+    # or when the person picked recipients in the app or typed the explicit `plan:` prefix.
+    if provider_configured() and not state.get('recipient_ids') and not text.lower().startswith('plan:'):
+        choice = 'model'
+    elif coordination_intent(db, user, text, state.get('recipient_ids')):
         choice = 'coordination'
     elif text.lower().startswith('plan:'):
         choice = 'planning'

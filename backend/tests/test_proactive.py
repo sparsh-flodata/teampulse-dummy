@@ -56,6 +56,22 @@ def checkin(sessions, employee_id):
         return db.scalar(select(CheckIn).where(CheckIn.employee_id == employee_id).order_by(CheckIn.id.desc()))
 
 
+def answer_check_in(c, sessions, employee_id, text, **extra):
+    """An explicit reply to the person's newest check-in (in Google Chat: Quote in reply). Plain messages don't answer one."""
+    return say(c, text, reply_to_check_in_id=checkin(sessions, employee_id).id, **extra)
+
+
+def quote_check_in(sessions, employee_id):
+    """Send the newest check-in for real and return its Chat message name, for a quote reply."""
+    with sessions() as db:
+        ci = db.scalar(select(CheckIn).where(CheckIn.employee_id == employee_id).order_by(CheckIn.id.desc()))
+        for message in db.scalars(select(OutboxMessage).where(OutboxMessage.check_in_id == ci.id)):
+            message.status = 'Pending'
+        db.commit()
+        google_chat.process_outbox(db)
+        return db.scalar(select(OutboxMessage.chat_message_name).where(OutboxMessage.check_in_id == ci.id))
+
+
 # ---- Outbound --------------------------------------------------------------------------------------
 
 def test_one_check_in_per_person_per_day_even_after_a_restart(ctx, on):
@@ -145,7 +161,7 @@ def test_numbers_apply_now_with_an_audit_trail_and_undo_restores_them(ctx, on):
     run(sessions)
     login(c)
     before = work(c, 12)
-    result = say(c, '1 is 80%, 2h left')
+    result = answer_check_in(c, sessions, 1, '1 is 80%, 2h left')
     assert result['agent'] == 'Check-in agent' and result['auto_applied']
     assert '**API integration contract**: 80%, 2h left' in result['reply'] and 'Say `undo`' in result['reply']
     after = work(c, 12)
@@ -165,7 +181,7 @@ def test_undo_leaves_work_that_moved_on(ctx, on):
         stale(db, 1, 12)
     run(sessions)
     login(c)
-    say(c, '2 is 30%')
+    answer_check_in(c, sessions, 1, '2 is 30%')
     assert c.patch('/api/work/1', json={'progress': 35, 'note': 'Manual edit'}).status_code == 200
     assert 'changed since then' in say(c, 'undo')['reply']
     assert work(c, 1)['progress'] == 35
@@ -177,7 +193,7 @@ def test_completion_applies_at_once_and_undo_reverses_it(ctx, on):
         stale(db, 1, 12)
     run(sessions)
     login(c)
-    done = say(c, '2 is done')
+    done = answer_check_in(c, sessions, 1, '2 is done')
     assert done['auto_applied'] and '**Employee document module**' in done['reply'] and 'completed' in done['reply']
     assert 'Say `undo`' in done['reply'] and work(c, 1)['status'] == 'Completed'
     assert checkin(sessions, 1).status == 'Open'  # item 1 still needs an answer
@@ -195,7 +211,7 @@ def test_undoing_a_completion_reopens_the_dependency_it_fulfilled(ctx, on):
         db.commit()
     run(sessions)
     login(c)
-    assert say(c, '1 is done')['auto_applied']
+    assert answer_check_in(c, sessions, 1, '1 is done')['auto_applied']
     with sessions() as db:
         assert db.get(Dependency, dep_id).status == 'Verified'
     assert say(c, 'undo')['reply'].startswith('Undone:')
@@ -220,7 +236,7 @@ def test_hedged_completion_is_never_completed(ctx, on):
         stale(db, 1, 12)
     run(sessions)
     login(c)
-    reply = say(c, '2 is almost done')['reply']
+    reply = answer_check_in(c, sessions, 1, '2 is almost done')['reply']
     assert "I'll keep **Employee document module** open" in reply and work(c, 1)['status'] != 'Completed'
 
 
@@ -230,7 +246,7 @@ def test_vague_answers_get_two_questions_then_a_polite_end(ctx, on):
         stale(db, 1, 12)
     run(sessions)
     login(c)
-    first = say(c, 'going fine')['reply']
+    first = answer_check_in(c, sessions, 1, 'going fine')['reply']
     assert first.startswith('Roughly how far along is **Verified API integration contract**?')
     second = say(c, 'still fine')['reply']
     assert second.startswith('Roughly how far along')
@@ -247,7 +263,7 @@ def test_a_late_reply_asks_for_a_date_then_a_reason_and_tells_the_manager(ctx, o
         stale(db, 2)
     run(sessions)
     login(c, 'rahul')
-    assert say(c, 'this will be late')['reply'] == 'What date should **Publish the updated database schema** move to?'
+    assert answer_check_in(c, sessions, 2, 'this will be late')['reply'] == 'What date should **Publish the updated database schema** move to?'
     new_date = business_day(today(), 4)
     assert 'What changed?' in say(c, str(new_date))['reply']
     proposal = say(c, 'waiting on client data')
@@ -268,7 +284,7 @@ def test_manager_notices_follow_dry_run(ctx, on, monkeypatch):
         stale(db, 2)
     run(sessions)
     login(c, 'rahul')
-    say(c, 'this will be late')
+    answer_check_in(c, sessions, 2, 'this will be late')
     say(c, str(business_day(today(), 4)))
     say(c, 'waiting on client data')
     assert say(c, 'yes')['reply'].startswith('Done:')
@@ -283,7 +299,7 @@ def test_a_blocker_on_a_teammate_becomes_a_dependency_after_yes(ctx, on):
         stale(db, 1, 12)
     run(sessions)
     login(c)
-    proposed = say(c, '2 is blocked, waiting on Ananya Rao for the upload API')
+    proposed = answer_check_in(c, sessions, 1, '2 is blocked, waiting on Ananya Rao for the upload API')
     assert proposed['action']['payload']['kind'] == 'dependency' and proposed['action']['payload']['owner_id'] == 3
     assert say(c, 'yes')['reply'].startswith('Done:')
     assert work(c, 1)['status'] == 'Partially Blocked'
@@ -314,7 +330,7 @@ def test_validation_drops_what_the_message_does_not_say(ctx, on, monkeypatch):
         ])
     monkeypatch.setattr(checkin_reply, 'llm_extract', hallucinating)
     login(c)
-    reply = say(c, '1 is going well')['reply']
+    reply = answer_check_in(c, sessions, 1, '1 is going well')['reply']
     assert reply.startswith('Roughly how far along')
     assert work(c, 12)['progress'] == 40 and work(c, 1)['status'] != 'Completed'
 
@@ -334,9 +350,9 @@ def test_the_llm_failing_falls_back_to_the_parser(ctx, on, monkeypatch):
         raise httpx.ConnectError('down')
     monkeypatch.setattr(checkin_reply, 'llm_extract', broken)
     login(c)
-    say(c, '1 is 65%')  # clear: the parser handles it and the model is never asked
+    answer_check_in(c, sessions, 1, '1 is 65%')  # clear: the parser handles it and the model is never asked
     assert work(c, 12)['progress'] == 65 and calls == []
-    reply = say(c, '2 is going ok')['reply']  # unclear: the model is asked, fails, and the parser's question stands
+    reply = answer_check_in(c, sessions, 1, '2 is going ok')['reply']  # unclear: the model is asked, fails, and the parser's question stands
     assert reply.startswith('Roughly how far along') and len(calls) == 1
 
 
@@ -352,7 +368,7 @@ def test_the_model_only_adds_updates_it_can_prove(ctx, on, monkeypatch):
         return checkin_reply.Extraction(is_reply=True, updates=[checkin_reply.ItemUpdate(n=2, progress=65, evidence='the other one is at 65%')])
     monkeypatch.setattr(checkin_reply, 'llm_extract', reads_it)
     login(c)
-    result = say(c, 'the other one is at 65%')  # the parser cannot tell which item; the model can, with evidence
+    result = answer_check_in(c, sessions, 1, 'the other one is at 65%')  # the parser cannot tell which item; the model can, with evidence
     assert result['mode'] == 'connected' and work(c, 1)['progress'] == 65
 
 
@@ -412,7 +428,8 @@ def test_a_manager_request_reply_updates_the_work_and_answers_the_manager(ctx):
     login(c, 'rahul')
     history = c.get('/api/assistant/history').json()['messages']
     assert history[-1]['agent'] == 'Check-in agent' and '1. **Publish the updated database schema**' in history[-1]['message']
-    result = say(c, '85%, 3h left')
+    assert say(c, '85%, 3h left')['reply'] and work(c, 2)['progress'] != 85  # a plain message is not the reply
+    result = say(c, '85%, 3h left', reply_to_request_id=request['id'])
     assert result['reply'].startswith('Thanks. I sent your update to Nitish Kumar.')
     assert work(c, 2)['progress'] == 85
     login(c)
@@ -424,9 +441,9 @@ def test_with_the_switch_off_manager_requests_still_work(ctx, monkeypatch):
     c, sessions = ctx
     monkeypatch.setattr(config, 'PROACTIVE_ENABLED', False)
     login(c)
-    c.post('/api/update-requests', json={'recipient_ids': [2]})
+    request = c.post('/api/update-requests', json={'recipient_ids': [2]}).json()[0]
     login(c, 'rahul')
-    assert say(c, 'About 90% done')['reply'].startswith('Thanks. I sent your update')
+    assert say(c, 'About 90% done', reply_to_request_id=request['id'])['reply'].startswith('Thanks. I sent your update')
     assert work(c, 2)['progress'] == 90
 
 
@@ -438,8 +455,8 @@ def upload(name='screenshot.png', content_type='image/png', ref='spaces/rahul/me
             'attachmentDataRef': {'resourceName': ref}}
 
 
-def chat_event(email, text, name, files=()):
-    body = event('MESSAGE', email, text, name=name)
+def chat_event(email, text, name, files=(), quote=None):
+    body = event('MESSAGE', email, text, name=name, quote=quote)
     body['message']['attachment'] = list(files)
     return body
 
@@ -450,7 +467,7 @@ def test_chat_check_in_reply_with_a_screenshot_is_kept_and_openable(chat, on, mo
     with sessions() as db:
         stale(db, 2)
     run(sessions)
-    body = chat_event('rahul@teampulse.local', '1 is 90%', 'spaces/rahul/messages/20', [upload()])
+    body = chat_event('rahul@teampulse.local', '1 is 90%', 'spaces/rahul/messages/20', [upload()], quote=quote_check_in(sessions, 2))
     first = post(c, body).json()['text']
     assert '*Publish the updated database schema*: 90%' in first and 'Attached to *Publish the updated database schema*: screenshot.png' in first
     assert post(c, body).json()['text'] == first  # Google delivered it twice: one row
@@ -480,7 +497,7 @@ def test_html_and_svg_uploads_download_instead_of_rendering(chat, on, monkeypatc
         stale(db, 2)
     run(sessions)
     post(c, chat_event('rahul@teampulse.local', '1 is 95%', 'spaces/rahul/messages/21',
-                       [upload('page.html', 'text/html', 'r/a2'), upload('logo.svg', 'image/svg+xml', 'r/a3')]))
+                       [upload('page.html', 'text/html', 'r/a2'), upload('logo.svg', 'image/svg+xml', 'r/a3')], quote=quote_check_in(sessions, 2)))
     monkeypatch.setattr(google_chat, 'media_request', lambda ref: ('https://chat.googleapis.com/v1/media/x?alt=media', {}))
     real = httpx.AsyncClient
     monkeypatch.setattr(attachment_routes.httpx, 'AsyncClient',
@@ -499,7 +516,8 @@ def test_a_file_alone_with_two_items_asks_which_one(chat, on):
     with sessions() as db:
         stale(db, 1, 12)
     run(sessions)
-    question = post(c, chat_event('nitish@teampulse.local', '', 'spaces/nitish/messages/30', [upload(ref='r/b1')])).json()['text']
+    question = post(c, chat_event('nitish@teampulse.local', '', 'spaces/nitish/messages/30', [upload(ref='r/b1')],
+                                  quote=quote_check_in(sessions, 1))).json()['text']
     assert question.startswith('Which item is this file for? Reply with its number: 1.')
     answer = post(c, event('MESSAGE', 'nitish@teampulse.local', '2', name='spaces/nitish/messages/31')).json()['text']
     assert answer.startswith('Attached to *Employee document module*')
@@ -568,7 +586,7 @@ def test_check_in_expiry_dismisses_waiting_proposals(ctx, on):
         stale(db, 1, 12)
     run(sessions)
     login(c)
-    action = say(c, '2 is blocked, waiting on Ananya Rao for the upload API')['action']  # a blocker still waits for a yes
+    action = answer_check_in(c, sessions, 1, '2 is blocked, waiting on Ananya Rao for the upload API')['action']  # a blocker still waits for a yes
     with sessions() as db:
         ci = db.scalar(select(CheckIn).where(CheckIn.employee_id == 1))
         ci.expires_at = now() - timedelta(minutes=1)
@@ -583,7 +601,7 @@ def test_the_proposal_card_also_moves_the_check_in_on(ctx, on):
         stale(db, 1, 12)
     run(sessions)
     login(c)
-    action = say(c, '2 is blocked, waiting on Ananya Rao for the upload API')['action']
+    action = answer_check_in(c, sessions, 1, '2 is blocked, waiting on Ananya Rao for the upload API')['action']
     assert c.post(f'/api/assistant/actions/{action["id"]}/decide', json={'approve': True}).json()['status'] == 'Approved'
     assert work(c, 1)['status'] == 'Partially Blocked'
     assert checkin(sessions, 1).status == 'Open'  # item 1 is still unanswered

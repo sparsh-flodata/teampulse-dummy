@@ -115,14 +115,14 @@ _token = _AppToken()
 CARD_PREFIX = 'card:'
 
 
-def send_message(space: str, text: str) -> str:
-    """Post a message to a space the app is a member of. Returns the message name.
+def send_message(space: str, text: str) -> dict:
+    """Post a message to a space the app is a member of. Returns the created message ({'name', 'thread': {'name'}}).
     Text starting with CARD_PREFIX holds a full JSON message (cardsV2); anything else is markdown text."""
     body = json.loads(text[len(CARD_PREFIX):]) if text.startswith(CARD_PREFIX) else {'text': to_google_chat(text)}
     response = httpx.post(f'{CHAT_API}/{space}/messages', json=body,
                           headers={'Authorization': 'Bearer ' + _token.get()}, timeout=15)
     response.raise_for_status()
-    return response.json().get('name', '')
+    return response.json()
 
 
 def queue_message(db, employee_id: int, text: str, update_request_id: int | None = None,
@@ -169,8 +169,11 @@ def _process_outbox(db, sender) -> int:
         try:
             if not link:
                 raise RuntimeError('The recipient disconnected Google Chat.')
-            send_message(link.space, message.text)
+            created = send_message(link.space, message.text)
             message.status, message.sent_at, message.last_error = 'Sent', now(), ''
+            if isinstance(created, dict):  # remembered, so a reply quoting this message (or in its thread) finds it
+                message.chat_message_name = str(created.get('name') or '')[:200]
+                message.chat_thread_name = str((created.get('thread') or {}).get('name') or '')[:200]
             sent += 1
             if request:
                 request.delivery_detail = 'Delivered to the TeamPulse update inbox and sent in Google Chat.'

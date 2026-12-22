@@ -29,6 +29,14 @@ def allowed_recipients(db,user):
     return [p for p in db.scalars(select(Employee).where(Employee.active.is_(True))) if p.id in scope and p.id!=user.id]
 
 
+def answer_scope(db,sender):
+    """Whose answers the sender may read: the people they may ask (reporting team, people their tasks wait on),
+    and the owners of any dependency of their tasks, so a reply that also completes the dependency still arrives."""
+    mine=select(WorkItem.id).where(WorkItem.owner_id==sender.id)
+    owners={d.owner_id for d in db.scalars(select(Dependency).where(Dependency.work_item_id.in_(mine)))}
+    return profile_ids(db,sender)|blocking_people(db,sender)|owners
+
+
 def validate_recipients(db,user,ids):
     allowed={p.id:p for p in allowed_recipients(db,user)}
     unique=list(dict.fromkeys(ids))
@@ -139,7 +147,7 @@ def knock(db, user, work):
 
 def serialize_request(db,request,user):
     sender=db.get(Employee,request.requester_id);recipient=db.get(Employee,request.recipient_id)
-    authorized=bool(sender and sender.active and recipient and recipient.active and (request.kind=='knock' or recipient.id in profile_ids(db,sender)))
+    authorized=bool(sender and sender.active and recipient and recipient.active and (request.kind=='knock' or recipient.id in answer_scope(db,sender)))
     visible_response=request.response if authorized else None
     return {'id':request.id,'requester_id':request.requester_id,'recipient_id':request.recipient_id,'requester_name':sender.name if sender else 'Former teammate','recipient_name':recipient.name if recipient else 'Former teammate','prompt':request.prompt,'channel':request.channel,'status':request.status,'delivery_detail':request.delivery_detail,'response':visible_response,'work_item_id':request.work_item_id if authorized else None,'created_at':request.created_at.isoformat()+'Z','responded_at':request.responded_at.isoformat()+'Z' if request.responded_at else None,'can_reply':authorized and user.id==request.recipient_id and request.status=='Delivered','access_changed':not authorized,'kind':request.kind,
             'attachments':request_attachments(db,request,user) if authorized else []}
@@ -157,7 +165,7 @@ def reply_to_request(db,user,request,body):
     if request.status=='Responded':return request
     if request.status!='Delivered':raise HTTPException(409,'This request has not been delivered or is no longer active.')
     sender=db.get(Employee,request.requester_id)
-    if not sender or not sender.active or (request.kind!='knock' and user.id not in profile_ids(db,sender)):raise HTTPException(403,'Reporting access changed. Ask your current manager for a fresh request.')
+    if not sender or not sender.active or (request.kind!='knock' and user.id not in answer_scope(db,sender)):raise HTTPException(403,'Reporting access changed. Ask your current manager for a fresh request.')
     if any(v is not None for v in (body.progress,body.remaining_hours,body.status)) and not body.work_item_id:raise HTTPException(422,'Select the work item this progress update belongs to.')
     if body.work_item_id:
         work=get_work(db,user,body.work_item_id,edit=True)
