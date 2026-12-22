@@ -5,7 +5,7 @@ import type {
 } from "@/features/workspace/types";
 
 /** Mirrors backend/app/core/permissions.py DEFAULT_ROLES closely enough for the mocked UI. */
-const RESOURCES: Record<string, string[]> = {
+export const RESOURCES: Record<string, string[]> = {
   tasks: ["view", "create", "edit", "delete", "approve"],
   projects: ["view", "create", "edit", "delete"],
   dependencies: ["view", "create", "edit", "delete", "approve"],
@@ -27,52 +27,53 @@ const all = (reach: string, resources: string[], actions?: string[]) =>
     ),
   );
 
-const ROLES: Record<string, { name: string; permissions: Permissions }> = {
-  super_admin: {
-    name: "Super-admin",
-    permissions: all("everyone", Object.keys(RESOURCES)),
-  },
-  admin: {
-    name: "Admin",
-    permissions: all(
-      "everyone",
-      Object.keys(RESOURCES).filter((r) => r !== "roles"),
-    ),
-  },
-  manager: {
-    name: "Manager",
-    permissions: {
-      ...all("reports", ["tasks", "dependencies"]),
-      ...all(
-        "reports",
-        ["profiles", "hr_fields", "reports", "onboarding"],
-        ["view"],
+export const ROLES: Record<string, { name: string; permissions: Permissions }> =
+  {
+    super_admin: {
+      name: "Super-admin",
+      permissions: all("everyone", Object.keys(RESOURCES)),
+    },
+    admin: {
+      name: "Admin",
+      permissions: all(
+        "everyone",
+        Object.keys(RESOURCES).filter((r) => r !== "roles"),
       ),
-      "profiles.edit": "own",
-      "onboarding.approve": "reports",
-      "projects.view": "reports",
-      "projects.create": "team",
-      "projects.edit": "team",
-      "employees.view": "everyone",
-      "employees.create": "team",
-      "org.view": "everyone",
     },
-  },
-  employee: {
-    name: "Employee",
-    permissions: {
-      ...all("own", ["tasks", "dependencies"], ["view", "create", "edit"]),
-      "projects.view": "own",
-      "profiles.view": "own",
-      "profiles.edit": "own",
-      "hr_fields.view": "own",
-      "onboarding.view": "own",
-      "reports.view": "own",
-      "employees.view": "everyone",
-      "org.view": "everyone",
+    manager: {
+      name: "Manager",
+      permissions: {
+        ...all("reports", ["tasks", "dependencies"]),
+        ...all(
+          "reports",
+          ["profiles", "hr_fields", "reports", "onboarding"],
+          ["view"],
+        ),
+        "profiles.edit": "own",
+        "onboarding.approve": "reports",
+        "projects.view": "reports",
+        "projects.create": "team",
+        "projects.edit": "team",
+        "employees.view": "everyone",
+        "employees.create": "team",
+        "org.view": "everyone",
+      },
     },
-  },
-};
+    employee: {
+      name: "Employee",
+      permissions: {
+        ...all("own", ["tasks", "dependencies"], ["view", "create", "edit"]),
+        "projects.view": "own",
+        "profiles.view": "own",
+        "profiles.edit": "own",
+        "hr_fields.view": "own",
+        "onboarding.view": "own",
+        "reports.view": "own",
+        "employees.view": "everyone",
+        "org.view": "everyone",
+      },
+    },
+  };
 
 export const permissionsOf = (role: string): Permissions =>
   ROLES[role]?.permissions ?? {};

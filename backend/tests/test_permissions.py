@@ -165,3 +165,85 @@ def test_the_workspace_reports_effective_permissions(ctx):
     assert state['permissions']['tasks.edit'] == 'own' and 'roles.edit' not in state['permissions']
     rahul = next(p for p in state['directory'] if p['id'] == RAHUL)
     assert rahul['can_lead'] and not next(p for p in state['directory'] if p['id'] == ANANYA)['can_lead']
+
+
+# ---- Slice 2: role editor and per-person overrides -----------------------------------------------------
+
+def test_super_admin_builds_a_role_and_assigns_it(ctx):
+    client, sessions = ctx
+    login(client, 'nitish')
+    catalogue = client.get('/api/roles').json()
+    assert {r['key'] for r in catalogue['roles']} >= {'super_admin', 'admin', 'manager', 'employee'}
+    assert any(c['resource'] == 'roles' and c['organisation_wide'] for c in catalogue['catalogue'])
+    created = client.post('/api/roles', json={'name': 'HR', 'permissions': {'hr_fields.view': 'everyone', 'profiles.view': 'everyone'}})
+    assert created.status_code == 201, created.text
+    key = created.json()['key']
+    assert client.patch(f'/api/employees/{SARA}', json={'role': key}).status_code == 200
+    login(client, 'sara')
+    assert client.get(f'/api/people/{PRIYA}/profile').status_code == 200
+    assert client.get('/api/state').json()['user']['role_name'] == 'HR'
+
+
+def test_organisation_wide_permissions_only_reach_everyone(ctx):
+    client, _ = ctx
+    login(client, 'nitish')
+    assert client.post('/api/roles', json={'name': 'Odd', 'permissions': {'settings.edit': 'team'}}).status_code == 422
+    assert client.post('/api/roles', json={'name': 'Odd', 'permissions': {'nothing.view': 'own'}}).status_code == 422
+
+
+def test_the_super_admin_role_and_your_own_role_are_locked(ctx):
+    client, sessions = ctx
+    login(client, 'nitish')
+    assert client.patch('/api/roles/super_admin', json={'name': 'Boss'}).status_code == 409
+    assert client.delete('/api/roles/super_admin').status_code == 409
+    with sessions() as db:
+        db.get(Employee, RAHUL).role = 'admin'
+        db.add(PermissionOverride(employee_id=RAHUL, resource='roles', action='edit', effect='allow', reach='everyone'))
+        db.add(PermissionOverride(employee_id=RAHUL, resource='roles', action='view', effect='allow', reach='everyone'))
+        db.commit()
+    login(client, 'rahul')
+    # Rahul can edit roles, but not his own, and not beyond what he holds.
+    assert client.patch('/api/roles/admin', json={'name': 'Big admin'}).status_code == 409
+    assert client.patch('/api/roles/employee', json={'permissions': {'roles.create': 'everyone'}}).status_code == 403
+    ok = client.patch('/api/roles/employee', json={'permissions': {'tasks.view': 'team'}})
+    assert ok.status_code == 200, ok.text
+    assert ok.json()['permissions'] == {'tasks.view': 'team'}
+    # Nor his own exceptions, nor a super-admin's.
+    assert client.post(f'/api/employees/{RAHUL}/permissions', json={'overrides': {}}).status_code == 409
+    assert client.post(f'/api/employees/{NITISH}/permissions', json={'overrides': {}}).status_code == 409
+
+
+def test_a_held_role_cannot_be_deleted_and_the_default_moves(ctx):
+    client, _ = ctx
+    login(client, 'nitish')
+    assert client.delete('/api/roles/manager').status_code == 409
+    assert client.delete('/api/roles/employee').status_code == 409  # default, and held
+    key = client.post('/api/roles', json={'name': 'Contractor', 'permissions': {'tasks.view': 'own'}}).json()['key']
+    assert client.patch(f'/api/roles/{key}', json={'is_default': True}).status_code == 200
+    roles = {r['key']: r for r in client.get('/api/roles').json()['roles']}
+    assert roles[key]['is_default'] and not roles['employee']['is_default']
+    assert client.delete(f'/api/roles/{key}').status_code == 409  # the default
+    assert client.patch('/api/roles/employee', json={'is_default': True}).status_code == 200
+    assert client.delete(f'/api/roles/{key}').status_code == 200
+
+
+def test_person_exceptions_are_set_and_audited(ctx):
+    client, sessions = ctx
+    login(client, 'nitish')
+    response = client.post(f'/api/employees/{ANANYA}/permissions', json={'overrides': {
+        'profiles.view': {'effect': 'allow', 'reach': 'everyone'}, 'tasks.create': {'effect': 'deny'}}})
+    assert response.status_code == 200, response.text
+    body = response.json()
+    assert body['effective']['profiles.view'] == 'everyone' and 'tasks.create' not in body['effective']
+    assert client.post(f'/api/employees/{ANANYA}/permissions', json={'overrides': {'tasks.view': {'effect': 'allow'}}}).status_code == 422
+    assert client.post(f'/api/employees/{ANANYA}/permissions', json={'overrides': {}}).json()['overrides'] == {}
+    from backend.app.models import AuditEvent
+    with sessions() as db:
+        assert any('permission exceptions for Ananya' in e.message for e in db.scalars(select(AuditEvent)))
+
+
+def test_people_without_the_permission_cannot_see_roles(ctx):
+    client, _ = ctx
+    login(client, 'rahul')
+    assert client.get('/api/roles').status_code == 403
+    assert client.post('/api/roles', json={'name': 'Mine'}).status_code == 403

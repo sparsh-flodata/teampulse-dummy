@@ -1,0 +1,142 @@
+/* Roles & permissions (Organization page). Every part sits in a panel; granted cells and
+   exception rows carry a soft tint by meaning: blue = granted / allowed, red = denied. */
+
+.roles-layout {
+  display: grid;
+  grid-template-columns: minmax(200px, 260px) minmax(0, 1fr);
+  gap: 16px;
+  align-items: start;
+}
+
+.roles-layout .person-exceptions {
+  grid-column: 1 / -1;
+}
+
+.roles-list ul {
+  list-style: none;
+  margin: 0;
+  padding: 6px;
+}
+
+.roles-list li button {
+  display: flex;
+  width: 100%;
+  align-items: center;
+  gap: 8px;
+  padding: 9px 10px;
+  border: 0;
+  border-radius: 8px;
+  background: none;
+  color: var(--color-ink);
+  text-align: left;
+  cursor: pointer;
+}
+
+.roles-list li button > span {
+  display: grid;
+  flex: 1;
+}
+
+.roles-list li button small {
+  color: var(--color-muted);
+}
+
+.roles-list li button:hover {
+  background: var(--color-paper-2);
+}
+
+.roles-list li button.active {
+  background: var(--color-info-soft);
+  color: var(--color-info-ink);
+}
+
+.role-editor-body {
+  display: grid;
+  gap: 14px;
+  padding: 14px 18px 18px;
+}
+
+.permission-grid-scroll {
+  overflow-x: auto;
+  border: 1px solid var(--color-rule);
+  border-radius: 8px;
+}
+
+.permission-grid {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 0.86rem;
+}
+
+.permission-grid th,
+.permission-grid td {
+  padding: 6px 8px;
+  border-bottom: 1px solid var(--color-rule);
+  text-align: left;
+  white-space: nowrap;
+}
+
+.permission-grid thead th {
+  background: var(--color-paper-2);
+  color: var(--color-muted);
+  font-weight: 600;
+}
+
+.permission-grid tbody th small {
+  display: block;
+  color: var(--color-muted);
+  font-weight: 400;
+}
+
+.permission-grid td.na {
+  background: var(--color-paper-2);
+}
+
+.permission-grid tr:last-child th,
+.permission-grid tr:last-child td {
+  border-bottom: 0;
+}
+
+.reach-select {
+  min-width: 120px;
+}
+
+.reach-select.granted {
+  background: var(--color-info-soft);
+  color: var(--color-info-ink);
+}
+
+.permission-grid.exceptions tr.allowed {
+  background: var(--color-info-soft);
+}
+
+.permission-grid.exceptions tr.denied {
+  background: var(--color-late-soft);
+}
+
+.reach-legend {
+  margin: 0;
+  padding: 10px 12px;
+  border: 1px solid var(--color-rule);
+  border-radius: 8px;
+  background: var(--color-paper-2);
+  color: var(--color-muted);
+  font-size: 0.84rem;
+}
+
+.role-editor-actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 8px;
+}
+
+.person-picker {
+  max-width: 420px;
+}
+
+@media (max-width: 860px) {
+  .roles-layout {
+    grid-template-columns: 1fr;
+  }
+}

@@ -13,6 +13,8 @@ import { Avatar, Badge, healthTone } from "@/components/ui";
 import { summarizeHealth } from "@/features/workspace/domain";
 import { useWorkspace } from "@/features/workspace/hooks";
 import { useWorkspaceNavigation } from "@/features/workspace/navigation";
+import { hasEverywhere } from "@/features/workspace/permissions";
+import { RolesPanel } from "@/features/roles/components/RolesPanel";
 import type {
   DirectoryPerson,
   Team,
@@ -280,7 +282,13 @@ export function OrganizationPage() {
       </section>
       <div className="section-toolbar">
         <div className="segmented">
-          {["Org tree", "Department tree"].map((t) => (
+          {[
+            "Org tree",
+            "Department tree",
+            ...(hasEverywhere(state.permissions, "roles.view")
+              ? ["Roles & permissions"]
+              : []),
+          ].map((t) => (
             <button
               key={t}
               className={mode === t ? "active" : ""}
@@ -327,54 +335,58 @@ export function OrganizationPage() {
           )}
         </div>
       </div>
-      <section className="panel org-tree-panel">
-        <div className="panel-heading">
-          <div>
-            <h2>FloData Analytics</h2>
-            <p>
-              {mode === "Org tree"
-                ? "Who reports to whom · click an authorized profile to inspect work"
-                : "People grouped by department · reporting lines remain visible in the org tree"}
-            </p>
+      {mode === "Roles & permissions" ? (
+        <RolesPanel />
+      ) : (
+        <section className="panel org-tree-panel">
+          <div className="panel-heading">
+            <div>
+              <h2>FloData Analytics</h2>
+              <p>
+                {mode === "Org tree"
+                  ? "Who reports to whom · click an authorized profile to inspect work"
+                  : "People grouped by department · reporting lines remain visible in the org tree"}
+              </p>
+            </div>
+            <GitBranch size={19} />
           </div>
-          <GitBranch size={19} />
-        </div>
-        {mode === "Org tree" ? (
-          <div
-            className="organization-tree-scroll"
-            role="region"
-            aria-label="Organization hierarchy"
-            tabIndex={0}
-          >
-            <ul className="org-tree">
-              {visible
-                .filter(
-                  (p) =>
-                    !p.manager_id ||
-                    !visible.some((m) => m.id === p.manager_id),
-                )
-                .map((p) => personNode(p))}
-            </ul>
-          </div>
-        ) : (
-          <div
-            className="organization-tree-scroll"
-            role="region"
-            aria-label="Department membership"
-            tabIndex={0}
-          >
-            <ul className="team-tree">
-              {departments
-                .filter(
-                  (t) =>
-                    !t.parent_id ||
-                    !departments.some((p) => p.id === t.parent_id),
-                )
-                .map((t) => teamNode(t))}
-            </ul>
-          </div>
-        )}
-      </section>
+          {mode === "Org tree" ? (
+            <div
+              className="organization-tree-scroll"
+              role="region"
+              aria-label="Organization hierarchy"
+              tabIndex={0}
+            >
+              <ul className="org-tree">
+                {visible
+                  .filter(
+                    (p) =>
+                      !p.manager_id ||
+                      !visible.some((m) => m.id === p.manager_id),
+                  )
+                  .map((p) => personNode(p))}
+              </ul>
+            </div>
+          ) : (
+            <div
+              className="organization-tree-scroll"
+              role="region"
+              aria-label="Department membership"
+              tabIndex={0}
+            >
+              <ul className="team-tree">
+                {departments
+                  .filter(
+                    (t) =>
+                      !t.parent_id ||
+                      !departments.some((p) => p.id === t.parent_id),
+                  )
+                  .map((t) => teamNode(t))}
+              </ul>
+            </div>
+          )}
+        </section>
+      )}
       <div className="info-strip">
         <LockKeyhole size={16} />
         <p>
