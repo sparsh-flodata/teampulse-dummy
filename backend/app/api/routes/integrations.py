@@ -306,6 +306,11 @@ async def google_chat_events(request: Request, background: BackgroundTasks, db: 
             return _reply('I couldn\'t hear any words in that voice note. Please try again, or type it.', addon)
         text = f'{text}\n{heard}'.strip() if text else heard
 
+    # Only a reply to the bot's message (Quote in reply, or a reply in its thread) answers a ping or a check-in.
+    from backend.app.services.proactive import reply_target
+    quoted = (message.get('quotedMessageMetadata') or {}).get('name') or ''
+    thread = (message.get('thread') or {}).get('name') or '' if message.get('threadReply') else ''
+    reply_to = reply_target(db, employee, quoted, thread)
     # Commands, a pending yes/no, a reply to a check-in or manager request, else the assistant (plan 6).
     try:
         result = await handle_inbound(db, employee, text[:4000], 'google_chat', request_id,
@@ -342,8 +347,3 @@ def google_chat_disconnect(user: Employee = Depends(current_user), db: Session =
         db.delete(link)
         db.commit()
     return google_chat.status() | {'connected': False, 'connected_at': None}
-    # Only a reply to the bot's message (Quote in reply, or a reply in its thread) answers a ping or a check-in.
-    from backend.app.services.proactive import reply_target
-    quoted = (message.get('quotedMessageMetadata') or {}).get('name') or ''
-    thread = (message.get('thread') or {}).get('name') or '' if message.get('threadReply') else ''
-    reply_to = reply_target(db, employee, quoted, thread)
