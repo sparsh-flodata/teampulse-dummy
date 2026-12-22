@@ -3,7 +3,8 @@ from sqlalchemy.orm import Session
 from backend.app.db.session import get_db
 from backend.app.models import Team, Employee, Project, ProjectMember
 from backend.app.schemas import ProjectCreate
-from backend.app.core.security import current_user, require_manager
+from backend.app.core.security import current_user
+from backend.app.core import permissions as perms
 from backend.app.services.work import audit
 from backend.app.core.access import profile_ids
 from pydantic import BaseModel
@@ -14,10 +15,11 @@ router = APIRouter()
 
 @router.post('/api/projects', status_code=201)
 def add_project(body: ProjectCreate, user: Employee = Depends(current_user), db: Session = Depends(get_db)):
-    require_manager(user)
+    if not perms.beyond_own(user, 'projects', 'create', db):
+        raise HTTPException(403, 'Manager access is required.')
     if not db.get(Team, body.team_id):
         raise HTTPException(422, 'Team not found.')
-    if user.role != 'admin' and body.team_id != user.team_id:
+    if not perms.everyone(user, 'projects', 'create', db) and body.team_id != user.team_id:
         raise HTTPException(403, 'Managers can create projects in their own team.')
     # The creator is on the project, so they can see it (department alone grants nothing).
     members = list(dict.fromkeys([user.id, *body.member_ids]))

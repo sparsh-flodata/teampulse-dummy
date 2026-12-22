@@ -12,6 +12,7 @@ Visibility is the same as the dashboard: visible_work / visible_projects.
 import re
 from collections import defaultdict
 from backend.app.core.access import descendants
+from backend.app.core.permissions import leads
 from backend.app.models import Employee
 from backend.app.services.references import project_codes
 from backend.app.services.work import latest_commitment, today, visible_projects, visible_work
@@ -150,7 +151,7 @@ def personal(db, user, text: str = '') -> list[dict]:
     projects = _labels(db, user)
     people = {p.id: p for p in db.query(Employee).all()}
     names = {pid: p.name for pid, p in people.items()}
-    team_ids = descendants(db, user.id) if user.role in ('manager', 'admin') else set()
+    team_ids = descendants(db, user.id) if leads(user) else set()
     mine = _rows(db, [w for w in visible if w.owner_id == user.id])
     team = _rows(db, [w for w in visible if w.owner_id in team_ids])
     team_only, attention_only = bool(TEAM_ONLY.search(text)), bool(ATTENTION_ONLY.search(text))
@@ -269,7 +270,7 @@ def structured(db, user, text: str, person_id: int | None = None) -> dict | None
                        'people': sorted(((pid, _sort(items)) for pid, items in groups.items()),
                                         key=lambda kv: (-sum(1 for r in kv[1] if r['late'] and not r['done']), people.get(kv[0], '')))}
 
-    team_ids = descendants(db, user.id) if user.role in ('manager', 'admin') else set()
+    team_ids = descendants(db, user.id) if leads(user) else set()
     mine = _rows(db, [w for w in visible if w.owner_id == user.id])
     team = _rows(db, [w for w in visible if w.owner_id in team_ids])
     by_person = defaultdict(list)

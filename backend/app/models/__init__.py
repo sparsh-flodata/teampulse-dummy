@@ -10,3 +10,4 @@ from .channels import ChatLink, OutboxMessage
 from .proactive import CheckIn
 from .attachments import Attachment
 from .reminders import Reminder
+from .access import Role, RolePermission, PermissionOverride

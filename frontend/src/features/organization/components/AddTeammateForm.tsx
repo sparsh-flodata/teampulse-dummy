@@ -98,9 +98,16 @@ export function AddTeammateForm({
           <form.Field name="role">
             {(f) => (
               <select {...bind(f)}>
-                <option value="employee">Employee</option>
-                {state.can_manage_org && (
-                  <option value="manager">Manager</option>
+                {state.can_manage_org ? (
+                  state.roles
+                    .filter((r) => r.assignable)
+                    .map((r) => (
+                      <option key={r.key} value={r.key}>
+                        {r.name}
+                      </option>
+                    ))
+                ) : (
+                  <option value="employee">Employee</option>
                 )}
               </select>
             )}
@@ -129,9 +136,7 @@ export function AddTeammateForm({
             {(f) => (
               <select {...bind(f)}>
                 {state.directory
-                  .filter(
-                    (p) => p.active && ["manager", "admin"].includes(p.role),
-                  )
+                  .filter((p) => p.active && p.can_lead)
                   .map((p) => (
                     <option key={p.id} value={p.id}>
                       {p.name}

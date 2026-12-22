@@ -13,8 +13,6 @@ export const profileQuery = (personId: number) =>
     refetchInterval: 15_000,
   });
 
-const ROLES = ["employee", "manager", "admin"] as const;
-
 export const createEmployeeSchema = z.object({
   name: z.string().trim().min(2, "Enter the full name.").max(120),
   email: z.email("Enter a valid work email.").max(254),
@@ -25,7 +23,7 @@ export const createEmployeeSchema = z.object({
   title: z.string().trim().min(1).max(120),
   team_id: z.coerce.number().int().positive("Choose a team."),
   skills: z.string().max(500),
-  role: z.enum(["employee", "manager"]),
+  role: z.string().min(2).max(20),
   manager_id: optionalId,
 });
 export type CreateEmployeeInput = z.output<typeof createEmployeeSchema>;
@@ -35,7 +33,7 @@ export const updateEmployeeSchema = z.object({
   title: z.string().trim().min(2, "Enter a job title."),
   team_id: z.coerce.number().int().positive(),
   manager_id: optionalId,
-  role: z.enum(ROLES),
+  role: z.string().min(2).max(20),
   active: z.boolean(),
 });
 export type UpdateEmployeeInput = z.output<typeof updateEmployeeSchema>;

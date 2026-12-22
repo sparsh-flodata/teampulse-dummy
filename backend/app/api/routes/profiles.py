@@ -5,6 +5,7 @@ from backend.app.db.session import get_db
 from backend.app.models import Employee, Project, WorkItem, Dependency, AuditEvent
 from backend.app.core.security import current_user
 from backend.app.core.access import require_profile, directory_person
+from backend.app.core import permissions as perms
 from backend.app.services.work import visible_work, serialize_work, serialize_person, serialize_dependency, downstream, health_summary
 
 router = APIRouter(prefix="/api")
@@ -24,4 +25,4 @@ def person_profile(person_id: int, user: Employee = Depends(current_user), db: S
             'manager': directory_person(db, user, db.get(Employee, person.manager_id)) if person.manager_id else None,
             'dependencies': [serialize_dependency(d) | {'downstream_count': len(downstream(db, d.work_item_id) & permitted_ids)} for d in deps],
             'activity': [{'id': e.id, 'actor_id': e.actor_id, 'work_item_id': e.work_item_id, 'message': e.message, 'created_at': e.created_at.isoformat() + 'Z'} for e in events],
-            'can_manage': user.role == 'admin'}
+            'can_manage': perms.everyone(user, 'employees', 'edit', db)}

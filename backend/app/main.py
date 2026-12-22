@@ -62,6 +62,9 @@ async def lifespan(app):
             from backend.app.seed.company import seed_company
             seed_company(db)
             db.commit()
+        from backend.app.core.permissions import ensure_default_roles
+        ensure_default_roles(db)
+        db.commit()
         run_workflows(db)
     task = asyncio.create_task(workflow_loop())
     yield

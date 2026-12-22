@@ -1,7 +1,6 @@
 import { http, HttpResponse, type PathParams } from "msw";
 import type {
   Dependency,
-  Person,
   Project,
   Team,
   Work,
@@ -22,6 +21,13 @@ import {
   withCapacity,
 } from "../db";
 import { API, authUser, fail, invalid, saved, unauthorized } from "../http";
+import {
+  permissionsOf,
+  roleLeads,
+  rolesFor,
+  withRole,
+  type StoredPerson,
+} from "../roles";
 
 type Ctx = {
   userId: number;
@@ -129,8 +135,7 @@ function checkInsFor(date: string) {
     });
 }
 
-const managerOnly = (userId: number) =>
-  ["manager", "admin"].includes(employee(userId)?.role ?? "");
+const managerOnly = (userId: number) => roleLeads(employee(userId)?.role ?? "");
 
 function applyWorkUpdate(
   work: Omit<Work, "can_edit">,
@@ -353,11 +358,15 @@ export const workspaceHandlers = [
       if (str(body.password).length < 12)
         return invalid("Password must have at least 12 characters.");
       const personId = nextId(db.employees);
+      const wanted = str(body.role) || "employee";
       const role =
-        str(body.role) === "manager" && viewOf(userId).can_manage_org
-          ? "manager"
+        viewOf(userId).can_manage_org &&
+        rolesFor(employee(userId)?.role ?? "").some(
+          (r) => r.key === wanted && r.assignable,
+        )
+          ? wanted
           : "employee";
-      const person: Person = withCapacity({
+      const person: StoredPerson = withCapacity({
         id: personId,
         name: str(body.name).trim(),
         email,
@@ -405,7 +414,7 @@ export const workspaceHandlers = [
       ] as const)
         share(list, personId, audience);
       share("report_ids", personId, [person.manager_id]);
-      return HttpResponse.json(saved(person), { status: 201 });
+      return HttpResponse.json(saved(withRole(person)), { status: 201 });
     }),
   ),
 
@@ -478,7 +487,10 @@ export const workspaceHandlers = [
   http.get(
     `${API}/admin/check-ins`,
     authed(({ userId, request }) => {
-      if (employee(userId)?.role !== "admin")
+      if (
+        permissionsOf(employee(userId)?.role ?? "")["settings.view"] !==
+        "everyone"
+      )
         return fail(403, "Administrator access is required.");
       const date =
         new URL(request.url).searchParams.get("date") || db.meta.today;

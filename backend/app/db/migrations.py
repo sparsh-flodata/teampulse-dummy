@@ -18,7 +18,7 @@ def migrate(engine):
             'employees': [('active', 'BOOLEAN NOT NULL DEFAULT true'), ('agent_auto_updates', 'BOOLEAN NOT NULL DEFAULT false'),
                            ('proactive_checkins', 'BOOLEAN NOT NULL DEFAULT true'), ('checkins_paused_until', 'DATE'),
                            ('brief_enabled', 'BOOLEAN NOT NULL DEFAULT true'), ('brief_time', "VARCHAR(5) NOT NULL DEFAULT '09:30'"),
-                           ('brief_sent_on', 'DATE')],
+                           ('brief_sent_on', 'DATE'), ('brief_layout', "VARCHAR(10) NOT NULL DEFAULT 'you'")],
             'work_items': [('completed_at', 'TIMESTAMP')],
             'agent_actions': [('base_snapshot', "TEXT NOT NULL DEFAULT '{}'"), ('check_in_id', 'INTEGER REFERENCES check_ins(id)'),
                                ('source', "VARCHAR(20) NOT NULL DEFAULT 'chat'"), ('applied_at', 'TIMESTAMP')],
@@ -71,3 +71,7 @@ def migrate(engine):
         if 9 not in applied:
             # Department no longer makes someone part of a project; membership is explicit (added, or assigned work).
             conn.execute(text("INSERT INTO schema_migrations(version, description) VALUES(9, 'Explicit project membership: add, remove, leave')"))
+        if 10 not in applied:
+            # Tables roles, role_permissions, permission_overrides come from create_all above. The seeded roles
+            # are stored, and administrators become super-admins, by permissions.ensure_default_roles at startup.
+            conn.execute(text("INSERT INTO schema_migrations(version, description) VALUES(10, 'Editable roles, permissions and super-admins')"))

@@ -107,11 +107,11 @@ def _text(md: str) -> dict:
 
 def scope_ids(db, user) -> set[int]:
     """Whose work a person's team questions cover: admins everyone, managers their reporting line, others themselves."""
-    if user.role == 'admin':
+    from backend.app.core import permissions as perms
+    ids = perms.reach_ids(db, user, 'reports', 'view')
+    if ids is perms.EVERYONE:
         return {p.id for p in db.scalars(select(Employee).where(Employee.active.is_(True)))}
-    if user.role == 'manager':
-        return {user.id} | descendants(db, user.id)
-    return {user.id}
+    return {user.id} | set(ids)
 
 
 def scoped_rows(db, user, project_id=None):
@@ -176,8 +176,10 @@ def task_list(ctx, title: str, groups: list[tuple[str, list]], empty: str, owner
 
 def _project_summaries(db, user, only_behind=False):
     """[(project, rows, counts)] for projects with work in the person's view, worst first."""
-    rows = _rows(db, visible_work(db, user)) if user.role == 'admin' else scoped_rows(db, user)
-    if user.role != 'admin':
+    from backend.app.core.permissions import everyone
+    org_wide = everyone(user, 'reports', 'view', db)
+    rows = _rows(db, visible_work(db, user)) if org_wide else scoped_rows(db, user)
+    if not org_wide:
         # Managers and employees see whole projects their people work in.
         pids = {r['work'].project_id for r in rows}
         rows = [r for pid in pids for r in project_rows(db, user, pid)]
@@ -192,7 +194,8 @@ def _project_summaries(db, user, only_behind=False):
 
 
 def can_ping_groups(user) -> bool:
-    return user.role in ('manager', 'admin')
+    from backend.app.core.permissions import leads
+    return leads(user)
 
 
 def projects_overview(db, user, only_behind=False) -> dict:
@@ -323,7 +326,8 @@ def _due_window(low: str):
 
 def deadlines(db, user, low) -> dict | None:
     ctx = _ctx(db)
-    team = user.role in ('manager', 'admin')
+    from backend.app.core.permissions import leads
+    team = leads(user)
     if re.search(r'\b(most overdue|worst overdue|longest overdue)\b', low):
         late = sorted((r for r in scoped_rows(db, user) if not r['done'] and r['late']), key=lambda r: -r['late'])
         return task_list(ctx, 'Most overdue', [('🔴 Most overdue', late[:1])], 'Nothing is overdue. ✅')
@@ -386,7 +390,8 @@ def ping_targets(db, user, kind: str, target: str):
             title = f'{ctx["person_name"](int(target))}’s pending tasks'
         from backend.app.services.coordination import allowed_recipients
         owner_id = rows[0]['work'].owner_id if rows else int(target)
-        if user.role != 'admin' and owner_id not in {p.id for p in allowed_recipients(db, user)}:
+        from backend.app.core.permissions import everyone
+        if not everyone(user, 'reports', 'view', db) and owner_id not in {p.id for p in allowed_recipients(db, user)}:
             return title, {}, [], ('You can ask for updates from people in your reporting team and from people your own tasks '
                                    'depend on. Ask their manager, or record a dependency first.')
     by_person, skipped = defaultdict(list), []

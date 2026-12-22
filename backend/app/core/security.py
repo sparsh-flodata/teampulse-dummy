@@ -116,10 +116,5 @@ def current_user(request: Request, db: Session = Depends(get_db)) -> Employee:
     return user
 
 
-def require_manager(user: Employee):
-    if user.role not in ('manager', 'admin'):
-        raise HTTPException(403, 'Manager access is required.')
-
-
 def find_employee_by_email(db: Session, email: str) -> Employee | None:
     return db.scalar(select(Employee).where(Employee.email == email.strip().lower()))

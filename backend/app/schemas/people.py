@@ -20,7 +20,7 @@ class EmployeeCreate(Input):
     title: str = Field(default='Team member', max_length=120)
     team_id: int
     skills: str = Field(default='', max_length=500)
-    role: Literal['employee', 'manager'] = 'employee'
+    role: str = Field(default='employee', min_length=2, max_length=20)  # a role key
     manager_id: int | None = None
 
     @field_validator('email')
@@ -35,7 +35,7 @@ class EmployeePatch(Input):
     title: str | None = Field(default=None, min_length=2, max_length=120)
     team_id: int | None = None
     manager_id: int | None = None
-    role: Literal['employee', 'manager', 'admin'] | None = None
+    role: str | None = Field(default=None, min_length=2, max_length=20)  # a role key
     active: bool | None = None
     skills: str | None = Field(default=None, max_length=500)
 

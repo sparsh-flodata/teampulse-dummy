@@ -3,7 +3,7 @@ from datetime import date, timedelta
 from fastapi import APIRouter, Depends
 from sqlalchemy.orm import Session
 from backend.app.core import config
-from backend.app.core.access import require_admin
+from backend.app.core.access import require_permission
 from backend.app.core.security import current_user
 from backend.app.db.session import get_db
 from backend.app.models import Employee
@@ -38,7 +38,7 @@ def update_preferences(body: Preferences, user: Employee = Depends(current_user)
 
 @router.get('/admin/check-ins')
 def admin_check_ins(date: date | None = None, user: Employee = Depends(current_user), db: Session = Depends(get_db)):
-    require_admin(user)
+    require_permission(db, user, 'settings', 'view')
     day = date or org_now().date()
     return {'date': str(day), 'enabled': config.PROACTIVE_ENABLED, 'dry_run': config.PROACTIVE_DRY_RUN,
             'pilot_emails': list(config.PROACTIVE_PILOT_EMAILS), 'check_ins': preview(db, day)}

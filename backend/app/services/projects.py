@@ -102,7 +102,8 @@ def project_detail(db, user, project_id: int) -> dict:
 # ---- Membership -------------------------------------------------------------------------------------
 
 def can_manage_members(db, user, project) -> bool:
-    return user.role == 'admin' or (user.role == 'manager' and participates_in_project(db, user, project))
+    from backend.app.core import permissions as perms
+    return perms.everyone(user, 'projects', 'edit', db) or (perms.beyond_own(user, 'projects', 'edit', db) and participates_in_project(db, user, project))
 
 
 def add_project_member(db, actor, person, project):

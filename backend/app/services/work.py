@@ -6,6 +6,7 @@ from sqlalchemy import select, or_
 from backend.app.models import Employee, Project, WorkItem, Commitment, Dependency, AuditEvent, Notification, ProjectMember, now
 from backend.app.schemas import WorkCreate, WorkPatch
 from backend.app.core.access import descendants, profile_ids, can_manage_person
+from backend.app.core import permissions as perms
 
 ACTIVE = ('Planned', 'In Progress', 'Partially Blocked', 'Blocked', 'Awaiting Verification')
 OPEN_DEP = ('Requested', 'Accepted', 'In Progress', 'At Risk', 'Blocked', 'Delivered')
@@ -21,7 +22,8 @@ def business_day(start: date, days: int):
     return start
 
 def manager(user):
-    return user.role in ('manager', 'admin')
+    """Can create and assign work for other people (`tasks.create` beyond their own)."""
+    return perms.beyond_own(user, 'tasks', 'create')
 
 def project_member_ids(db, project):
     """The people on a project: those added to it (assigning someone work there adds them)."""
@@ -46,7 +48,7 @@ def involved_project_ids(db, user):
 def visible_projects(db, user):
     """Administrators see every project; everyone else, the projects they or their reporting line are involved in."""
     q = select(Project).where(Project.archived.is_(False))
-    if user.role != 'admin':
+    if not perms.everyone(user, 'projects', 'view', db):
         q = q.where(Project.id.in_(involved_project_ids(db, user)))
     return list(db.scalars(q))
 
@@ -56,13 +58,13 @@ def visible_work(db, user):
     administrators, all of them; everyone else, their own and their reporting line's commitments, plus every
     commitment in a project that they or anyone below them is involved in (involved_project_ids)."""
     q = select(WorkItem).join(Project).where(Project.archived.is_(False))
-    if user.role != 'admin':
+    if not perms.everyone(user, 'tasks', 'view', db):
         q = q.where(or_(WorkItem.project_id.in_(involved_project_ids(db, user)), WorkItem.owner_id.in_(profile_ids(db, user))))
     return list(db.scalars(q.order_by(WorkItem.id.desc())))
 
 
 def can_edit_work(db, user, work):
-    return user.role == 'admin' or work.owner_id == user.id or (work.owner_id is not None and can_manage_person(db, user, work.owner_id)) or (work.owner_id is None and manager(user) and db.get(Project, work.project_id).team_id == user.team_id)
+    return perms.everyone(user, 'tasks', 'edit', db) or work.owner_id == user.id or (work.owner_id is not None and can_manage_person(db, user, work.owner_id)) or (work.owner_id is None and manager(user) and db.get(Project, work.project_id).team_id == user.team_id)
 
 
 def get_work(db, user, work_id, edit=False):
@@ -330,7 +332,8 @@ def health_summary(works):
 
 
 def serialize_person(db, p):
-    return {k: getattr(p, k) for k in ('id', 'name', 'email', 'role', 'title', 'team_id', 'manager_id', 'skills', 'weekly_hours', 'reserved_hours', 'planning', 'color', 'active', 'agent_auto_updates', 'proactive_checkins')} | {'checkins_paused_until': str(p.checkins_paused_until) if p.checkins_paused_until else None, 'capacity': capacity(db, p)}
+    return {k: getattr(p, k) for k in ('id', 'name', 'email', 'role', 'title', 'team_id', 'manager_id', 'skills', 'weekly_hours', 'reserved_hours', 'planning', 'color', 'active', 'agent_auto_updates', 'proactive_checkins')} | {'checkins_paused_until': str(p.checkins_paused_until) if p.checkins_paused_until else None, 'capacity': capacity(db, p),
+       'role_name': perms.role_name(db, p.role), 'can_lead': perms.leads(p, db)}
 
 def serialize_dependency(d):
     tone = 'green' if d.status in ('Verified', 'Cancelled') else 'red' if (not d.partial or d.due_date < today() or d.status in ('At Risk', 'Blocked')) else 'amber'

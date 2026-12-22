@@ -83,9 +83,7 @@ export function TeamDialog({
               <select {...bind(f)}>
                 <option value="">Not assigned</option>
                 {state.directory
-                  .filter(
-                    (p) => p.active && ["manager", "admin"].includes(p.role),
-                  )
+                  .filter((p) => p.active && p.can_lead)
                   .map((p) => (
                     <option key={p.id} value={p.id}>
                       {p.name}

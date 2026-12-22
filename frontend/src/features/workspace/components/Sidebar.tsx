@@ -166,11 +166,7 @@ export function Sidebar({
           <div>
             <strong title={state.user.name}>{state.user.name}</strong>
             <small>
-              {state.user.role === "admin"
-                ? "Management / administrator"
-                : manager
-                  ? "Reporting manager"
-                  : "Team member"}
+              {state.user.role_name}
             </small>
           </div>
           <button

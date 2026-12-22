@@ -3,6 +3,7 @@ from fastapi import HTTPException
 from sqlalchemy import select
 from backend.app.models import Employee, Team, Dependency, AuditEvent, Notification, DemoSetup, WorkItem, Project
 from backend.app.core.access import profile_ids, descendants, directory_person
+from backend.app.core import permissions as perms
 from backend.app.services.work import prefetch_work_context, visible_projects, visible_work, serialize_person, serialize_work, serialize_dependency, health_summary, downstream, today, project_member_ids
 
 def workspace_state(db, user):
@@ -16,8 +17,10 @@ def workspace_state(db, user):
     serialized = [serialize_work(db, w, user) for w in works]
     events = db.scalars(select(AuditEvent).where((AuditEvent.work_item_id.in_(ids)) | ((AuditEvent.work_item_id.is_(None)) & (AuditEvent.actor_id == user.id))).order_by(AuditEvent.id.desc()).limit(100))
     return {'user': serialize_person(db, user), 'today': str(today()), 'demo_mode': os.getenv('SEED_COMPANY','false').lower()=='true', 'organization_source': 'org-tree.json' if db.get(DemoSetup, 'organization_checksum') else None,
-        'directory': directory, 'profile_ids': sorted(scope), 'report_ids': sorted(descendants(db, user.id)) if user.role in ('manager', 'admin') else [],
-        'can_manage_org': user.role == 'admin',
+        'directory': directory, 'profile_ids': sorted(scope), 'report_ids': sorted(descendants(db, user.id)) if perms.leads(user, db) else [],
+        'can_manage_org': perms.everyone(user, 'org', 'edit', db),
+        'permissions': perms.effective(user, db),
+        'roles': [{'key': key, 'name': name, 'assignable': perms.can_assign_role(user, key, db)} for key, name in perms.role_names(db).items()],
         'teams': [{k: getattr(t, k) for k in ('id', 'name', 'parent_id', 'lead_id')} for t in db.scalars(select(Team).where(Team.archived.is_(False)).order_by(Team.name))],
         'employees': [serialize_person(db, p) for p in people if p.id in scope],
         'projects': [{k: getattr(p, k) for k in ('id', 'name', 'description', 'team_id', 'color')} | {'member_ids': sorted(project_member_ids(db,p)), 'health': health_summary([w for w in serialized if w['project_id'] == p.id])} for p in projects],
@@ -30,5 +33,5 @@ def workspace_state(db, user):
 def validate_lead(db, lead_id):
     if lead_id is not None:
         lead = db.get(Employee, lead_id)
-        if not lead or not lead.active or lead.role not in ('manager', 'admin'):
-            raise HTTPException(422, 'Choose an active manager or administrator as team lead.')
+        if not lead or not lead.active or not perms.leads(lead, db):
+            raise HTTPException(422, 'Choose an active person whose role can lead a team.')

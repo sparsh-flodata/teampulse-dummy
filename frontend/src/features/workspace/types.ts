@@ -23,7 +23,13 @@ export type HealthSummary = {
   completed: number;
 };
 
-export type Role = "employee" | "manager" | "admin";
+/** A role key: super_admin, admin, manager, employee, or one a company created. */
+export type Role = string;
+
+/** "resource.action" -> reach (own, direct, reports, team, everyone). */
+export type Permissions = Record<string, string>;
+
+export type RoleOption = { key: string; name: string; assignable: boolean };
 
 export type DirectoryPerson = {
   id: number;
@@ -34,6 +40,7 @@ export type DirectoryPerson = {
   manager_id: number | null;
   color: string;
   active: boolean;
+  can_lead: boolean;
   can_view_profile: boolean;
   direct_reports: number;
 };
@@ -51,6 +58,8 @@ export type Person = {
   email: string;
   title: string;
   role: string;
+  role_name: string;
+  can_lead: boolean;
   team_id: number;
   manager_id: number | null;
   skills: string;
@@ -142,6 +151,8 @@ export type WorkspaceState = {
   profile_ids: number[];
   report_ids: number[];
   can_manage_org: boolean;
+  permissions: Permissions;
+  roles: RoleOption[];
   health: HealthSummary;
   employees: Person[];
   projects: Project[];

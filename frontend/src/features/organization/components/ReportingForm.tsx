@@ -93,12 +93,7 @@ export function ReportingForm({
                 <select {...bind(f)}>
                   <option value="">No reporting manager</option>
                   {state.directory
-                    .filter(
-                      (p) =>
-                        p.active &&
-                        p.id !== person.id &&
-                        ["manager", "admin"].includes(p.role),
-                    )
+                    .filter((p) => p.active && p.id !== person.id && p.can_lead)
                     .map((p) => (
                       <option key={p.id} value={p.id}>
                         {p.name}
@@ -113,9 +108,13 @@ export function ReportingForm({
             <form.Field name="role">
               {(f) => (
                 <select {...bind(f)}>
-                  <option value="employee">Employee</option>
-                  <option value="manager">Manager</option>
-                  <option value="admin">Management / administrator</option>
+                  {state.roles
+                    .filter((r) => r.assignable || r.key === person.role)
+                    .map((r) => (
+                      <option key={r.key} value={r.key}>
+                        {r.name}
+                      </option>
+                    ))}
                 </select>
               )}
             </form.Field>

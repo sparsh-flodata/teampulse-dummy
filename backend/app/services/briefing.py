@@ -136,9 +136,10 @@ def run(db, local: datetime | None = None) -> int:
         return 0
     linked = {link.employee_id for link in db.scalars(select(ChatLink))}
     sent = 0
-    for person in db.scalars(select(Employee).where(Employee.active.is_(True), Employee.role.in_(('admin', 'manager')),
+    from backend.app.core.permissions import leads
+    for person in db.scalars(select(Employee).where(Employee.active.is_(True),
                                                     Employee.brief_enabled.is_(True))):
-        if person.id not in linked or person.brief_sent_on == local.date():
+        if not leads(person, db) or person.id not in linked or person.brief_sent_on == local.date():
             continue
         try:
             hour, minute = (int(x) for x in (person.brief_time or '09:30').split(':'))

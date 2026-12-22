@@ -7,6 +7,7 @@ import { CheckInsPanel } from "./CheckInsPanel";
 import { GoogleChatPanel } from "./GoogleChatPanel";
 import { bind, errorMessage } from "@/lib/forms";
 import { useWorkspace, useWorkspaceMutation } from "@/features/workspace/hooks";
+import { hasEverywhere } from "@/features/workspace/permissions";
 import {
   PLANNING_OPTIONS,
   availabilitySchema,
@@ -185,7 +186,9 @@ export function SettingsPage() {
           </div>
         </section>
       </div>
-      {p.role === "admin" && <AdminCheckInsPanel />}
+      {hasEverywhere(state.permissions, "settings.view") && (
+        <AdminCheckInsPanel />
+      )}
     </div>
   );
 }

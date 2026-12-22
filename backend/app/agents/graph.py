@@ -29,6 +29,7 @@ from langgraph.graph import END, START, StateGraph
 from pydantic import ValidationError
 from sqlalchemy import select
 from backend.app.core.access import profile_ids
+from backend.app.core.permissions import leads
 from backend.app.models import Conversation, Employee, Project, WorkItem
 from backend.app.services.coordination import allowed_recipients, coordination_intent, validate_recipients
 from backend.app.services.work import (
@@ -86,7 +87,7 @@ def gather_context(state: AssistantState, config) -> AssistantState:
         'requestable_people': [{'id': p.id, 'name': p.name, 'title': p.title} for p in allowed_recipients(db, user)],
         'me': {'id': user.id, 'name': user.name},
         'history': [{'role': r.role, 'content': r.message} for r in rows],
-        'is_manager': user.role in ('manager', 'admin'),
+        'is_manager': leads(user),
     }, 'mode': 'offline', 'steps': _step(state, 'gather_context')}
 
 

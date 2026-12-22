@@ -11,9 +11,8 @@ import type {
 export const openDependency = (d: Dependency) =>
   !["Verified", "Cancelled"].includes(d.status);
 
-/** UX-only role check. The backend enforces every permission. */
-export const isManager = (p: Pick<Person, "role">) =>
-  ["manager", "admin"].includes(p.role);
+/** UX-only: the person's role can lead a team. The backend enforces every permission. */
+export const isManager = (p: Pick<Person, "can_lead">) => p.can_lead;
 
 export function summarizeHealth(works: Work[]): HealthSummary {
   const active = works.filter((w) => w.status !== "Completed");

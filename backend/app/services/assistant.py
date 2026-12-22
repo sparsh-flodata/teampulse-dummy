@@ -261,7 +261,8 @@ def known_names(db, user) -> set[str]:
     from backend.app.core.access import descendants
     from backend.app.models import Employee
     names = {p.name for p in visible_projects(db, user)} | {w.title for w in visible_work(db, user)[:300]}
-    team = descendants(db, user.id) if user.role in ('manager', 'admin') else set()
+    from backend.app.core.permissions import leads
+    team = descendants(db, user.id) if leads(user) else set()
     names |= {e.name for e in db.scalars(select(Employee).where(Employee.id.in_(team | {user.id})))}
     names |= {p.name for p in allowed_recipients(db, user)}
     return names

@@ -67,7 +67,8 @@ def import_organization(db, path=None):
             person = Employee(email=row['email'], name=row['name'], password_hash=hash_password(password), team_id=teams[row['department']].id, color=palette[i % len(palette)])
             db.add(person); db.flush(); people[person.email] = person
         person.name = row['name']; person.team_id = teams[row['department']].id
-        person.role = row['role']; person.active = True
+        # Re-importing never demotes a super-admin (there must always be one).
+        person.role = person.role if person.role == 'super_admin' and row['role'] == 'admin' else row['role']; person.active = True
         person.title = 'Organization lead' if row['role'] == 'admin' else 'Reporting manager' if row['role'] == 'manager' else row['department'] + ' team member'
     for row in rows:
         people[row['email']].manager_id = people[row['manager_email']].id if row['manager_email'] else None

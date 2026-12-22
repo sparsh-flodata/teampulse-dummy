@@ -3,6 +3,13 @@
 // records that account can see and what it may edit. Persisted to
 // localStorage so mock sessions and edits survive reloads.
 import seedJson from "./fixtures/seed.json";
+import {
+  permissionsOf,
+  roleLeads,
+  rolesFor,
+  withRole,
+  type StoredPerson,
+} from "./roles";
 import { summarizeHealth } from "@/features/workspace/domain";
 import type {
   Activity,
@@ -13,7 +20,6 @@ import type {
   DirectoryPerson,
   HealthSummary,
   Notice,
-  Person,
   Project,
   Team,
   UpdateRequest,
@@ -48,8 +54,8 @@ export type MockDb = {
   accounts: { user_id: number; email: string }[];
   views: Record<string, View>;
   teams: Team[];
-  directory: Omit<DirectoryPerson, "can_view_profile">[];
-  employees: Person[];
+  directory: Omit<DirectoryPerson, "can_view_profile" | "can_lead">[];
+  employees: StoredPerson[];
   projects: Project[];
   work: Omit<Work, "can_edit">[];
   dependencies: Dependency[];
@@ -204,7 +210,7 @@ export function notify(
   });
 }
 
-export function withCapacity(p: Person): Person {
+export function withCapacity<T extends StoredPerson>(p: T): T {
   const usable = Math.max(0, p.weekly_hours - p.reserved_hours);
   const available = p.capacity.confirmed
     ? Math.max(0, usable - p.capacity.committed)
@@ -234,18 +240,20 @@ const toWork = (w: Omit<Work, "can_edit">, view: View): Work => ({
 });
 
 const toDirectory = (
-  p: Omit<DirectoryPerson, "can_view_profile">,
+  p: Omit<DirectoryPerson, "can_view_profile" | "can_lead">,
   view: View,
 ): DirectoryPerson => ({
   ...p,
+  can_lead: roleLeads(p.role),
   can_view_profile: view.viewable_profile_ids.includes(p.id),
 });
 
 export function stateFor(userId: number): WorkspaceState {
   const view = viewOf(userId);
   const has = (ids: number[]) => (row: { id: number }) => ids.includes(row.id);
+  const me = employee(userId)!;
   return {
-    user: employee(userId)!,
+    user: withRole(me),
     today: db.meta.today,
     demo_mode: db.meta.demo_mode,
     organization_source: db.meta.organization_source,
@@ -255,8 +263,10 @@ export function stateFor(userId: number): WorkspaceState {
     profile_ids: view.profile_ids,
     report_ids: view.report_ids,
     can_manage_org: view.can_manage_org,
+    permissions: permissionsOf(me.role),
+    roles: rolesFor(me.role),
     health: view.health,
-    employees: db.employees.filter(has(view.employee_ids)),
+    employees: db.employees.filter(has(view.employee_ids)).map(withRole),
     projects: db.projects.filter(has(view.project_ids)),
     work: db.work.filter(has(view.work_ids)).map((w) => toWork(w, view)),
     dependencies: db.dependencies.filter(has(view.dependency_ids)),
@@ -276,7 +286,7 @@ export function profileFor(viewerId: number, personId: number): Profile | null {
     .map((w) => toWork(w, view));
   const managerRow = db.directory.find((p) => p.id === person.manager_id);
   return {
-    person,
+    person: withRole(person),
     manager: managerRow ? toDirectory(managerRow, view) : null,
     reports: db.directory
       .filter((p) => p.manager_id === personId)

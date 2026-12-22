@@ -5,7 +5,7 @@ from backend.app.db.session import get_db
 from backend.app.models import Employee, Project, Dependency
 from backend.app.schemas import DependencyCreate, DependencyPatch
 from backend.app.core.security import current_user
-from backend.app.core.access import can_manage_person
+from backend.app.core import permissions as perms
 from backend.app.services.dependencies import create_dependency
 from backend.app.services.work import get_work, serialize_dependency, audit, notify, downstream, sync_blocked, participates_in_project
 
@@ -29,7 +29,7 @@ def update_dependency(dep_id: int, body: DependencyPatch, user: Employee = Depen
         if dep.status != 'Delivered':
             raise HTTPException(409, 'The owner must deliver the dependency before verification.')
     elif body.status == 'Cancelled':
-        if dep.requester_id != user.id and not (user.role == 'admin' or can_manage_person(db, user, work.owner_id)):
+        if dep.requester_id != user.id and not perms.manages(db, user, 'dependencies', 'edit', work.owner_id):
             raise HTTPException(403, 'The requester or manager must cancel this dependency.')
     elif dep.owner_id != user.id:
         raise HTTPException(403, 'Only the dependency owner can report delivery progress.')

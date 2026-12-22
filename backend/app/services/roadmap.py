@@ -63,7 +63,8 @@ MONTHS = ('Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 
 
 def _track(person) -> str:
     title = ' ' + (person.title or '').casefold() + ' '
-    if person.role in ('manager', 'admin'):
+    from backend.app.core.permissions import leads
+    if leads(person):
         return 'leadership'
     return next((key for key, words in KEYWORDS if any(w in title for w in words)), 'general')
 
