@@ -64,6 +64,8 @@ async def lifespan(app):
             db.commit()
         from backend.app.core.permissions import ensure_default_roles
         ensure_default_roles(db)
+        from backend.app.services.talent.skills import backfill
+        backfill(db)
         db.commit()
         run_workflows(db)
     task = asyncio.create_task(workflow_loop())

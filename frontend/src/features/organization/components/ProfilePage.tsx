@@ -20,6 +20,8 @@ import { WorkTable } from "@/features/work/components/WorkTable";
 import { isManager, openDependency } from "@/features/workspace/domain";
 import { useNow, useWorkspace } from "@/features/workspace/hooks";
 import { useWorkspaceNavigation } from "@/features/workspace/navigation";
+import { RecordPanel } from "@/features/employee-db/components/RecordPanel";
+import { SkillsPanel } from "@/features/talent/components/SkillsPanel";
 import { profileQuery } from "../api";
 import { HealthSignal } from "./HealthSignal";
 import { ReportingForm } from "./ReportingForm";
@@ -225,6 +227,7 @@ export function ProfilePage({ personId }: { personId: number }) {
             )}
           </TabPanel>
         </section>
+        <SkillsPanel personId={p.id} name={p.name} />
         <aside className="profile-aside">
           <section className="panel profile-capacity">
             <h3>Room for the right work</h3>
@@ -281,16 +284,8 @@ export function ProfilePage({ personId }: { personId: number }) {
                 : "Confirm availability before proposing additional work."}{" "}
               Blocked work still counts as committed effort.
             </p>
-            <h4>Skills & expertise</h4>
-            <div className="skill-tags">
-              {p.skills
-                .split(",")
-                .filter(Boolean)
-                .map((s) => (
-                  <span key={s}>{s.trim()}</span>
-                ))}
-            </div>
           </section>
+          <RecordPanel personId={p.id} name={p.name} />
           <div className="privacy-note">
             <LockKeyhole size={13} />
             Private assistant conversations are never included in this profile.

@@ -5,6 +5,7 @@ import { SubmitButton } from "@/components/ui";
 import { AdminCheckInsPanel } from "./AdminCheckInsPanel";
 import { CheckInsPanel } from "./CheckInsPanel";
 import { GoogleChatPanel } from "./GoogleChatPanel";
+import { CustomFieldsPanel } from "@/features/employee-db/components/CustomFieldsPanel";
 import { bind, errorMessage } from "@/lib/forms";
 import { useWorkspace, useWorkspaceMutation } from "@/features/workspace/hooks";
 import { hasEverywhere } from "@/features/workspace/permissions";
@@ -188,6 +189,9 @@ export function SettingsPage() {
       </div>
       {hasEverywhere(state.permissions, "settings.view") && (
         <AdminCheckInsPanel />
+      )}
+      {hasEverywhere(state.permissions, "settings.edit") && (
+        <CustomFieldsPanel />
       )}
     </div>
   );

@@ -56,4 +56,4 @@
 
 ## Later: communication and intelligence
 
-WhatsApp is explicitly deferred for the user's later integration. Its authenticated adapter should call the existing internal update service. Further work includes rich language-based dependency extraction, manager briefing actions/decision logs, handovers, uncertainty-aware allocation, validated delivery forecasts, and optional external work-source integrations. Avoid automatic reassignment, surveillance, and performance judgments.
+WhatsApp is explicitly deferred for the user's later integration. Its authenticated adapter should call the existing internal update service. Further work includes rich language-based dependency extraction, manager briefing actions/decision logs, handovers, uncertainty-aware allocation, validated delivery forecasts, and optional external work-source integrations. Avoid automatic reassignment and surveillance. Employee ratings follow docs/TALENT_POOL.md.

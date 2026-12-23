@@ -1,9 +1,11 @@
 import type { RefObject } from "react";
 import {
   Activity,
+  Award,
   LayoutDashboard,
   CheckSquare,
   UserRound,
+  UserSearch,
   Users,
   GitBranch,
   Target,
@@ -23,6 +25,7 @@ import {
 import { Avatar, Logo } from "@/components/ui";
 import { isManager, openDependency } from "../domain";
 import type { View } from "../navigation";
+import { beyondOwn, hasEverywhere } from "../permissions";
 import type { WorkspaceState } from "../types";
 
 const items: {
@@ -40,6 +43,8 @@ const items: {
   { label: "Projects", icon: FolderKanban },
   { label: "Dependencies", icon: Link2 },
   { label: "Team & capacity", icon: Users },
+  { label: "Talent pool", icon: Award },
+  { label: "Match people", icon: UserSearch },
   { label: "Activity", icon: History },
   { label: "Files & links", icon: Paperclip },
 ];
@@ -78,6 +83,14 @@ export function Sidebar({
       (w) => w.owner_id === state.user.id && w.status !== "Completed",
     ).length,
     openDeps = state.dependencies.filter(openDependency).length;
+  const shown = (label: View) =>
+    label === "My team"
+      ? manager
+      : label === "Talent pool"
+        ? beyondOwn(state.permissions, "ratings.view")
+        : label === "Match people"
+          ? hasEverywhere(state.permissions, "matching.create")
+          : true;
   return (
     <>
     <aside
@@ -109,7 +122,7 @@ export function Sidebar({
         <div className="sidebar-label">Workspace</div>
         <nav>
           {items
-            .filter((i) => i.label !== "My team" || manager)
+            .filter((i) => shown(i.label))
             .map(({ label, icon: Icon }) => (
               <button
                 key={label}

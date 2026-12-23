@@ -62,6 +62,8 @@ const descriptions: Record<View, string> = {
   Projects: "The bigger picture, one initiative at a time.",
   Dependencies: "See what's waiting. Help work move forward.",
   "Team & capacity": "Make room for the right work, together.",
+  "Talent pool": "What your people can do, and who has room for more.",
+  "Match people": "Find who fits a new project, from its document.",
   Activity: "The context behind every change.",
   "Files & links": "Everything people sent with their updates, in one place.",
   Roadmap: "Where you are headed this quarter and the next two.",
@@ -83,6 +85,7 @@ const SEARCH_REDIRECT: View[] = [
   "My team",
   "Organization",
   "Settings",
+  "Match people",
 ];
 
 function greeting(name: string) {

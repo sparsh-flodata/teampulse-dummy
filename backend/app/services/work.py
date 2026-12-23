@@ -88,7 +88,8 @@ def audit(db, user, message, work_id=None):
 # Update requests are sent by their own channel adapter.
 # due / overdue / dependency / escalation nudges stay in-app only: the morning brief covers them in Google Chat,
 # and mirroring them sent a burst of messages whenever the app started or a new day began.
-CHAT_MIRRORED = ('planning', 'weekly', 'requested', 'assigned', 'handover')
+# staffing-request is not here: the approver gets a card with buttons instead (talent/chat.py).
+CHAT_MIRRORED = ('planning', 'weekly', 'requested', 'assigned', 'handover', 'staffing-result', 'project-added')
 
 def notify(db, recipient, key, message, work_id=None):
     if recipient and not db.scalar(select(Notification.id).where(Notification.key == key)):
@@ -110,6 +111,8 @@ def sync_blocked(db, work):
         work.status = 'In Progress'
 
 def create_work(db, user, body: WorkCreate):
+    """For someone whose manager has to approve them joining the project, the work is created unassigned with a staffing request."""
+    from backend.app.services.talent import staffing
     project = db.get(Project, body.project_id)
     if not project or project.id not in [p.id for p in visible_projects(db, user)]:
         raise HTTPException(404, 'Project not found.')
@@ -123,8 +126,11 @@ def create_work(db, user, body: WorkCreate):
         raise HTTPException(422, 'This employee is inactive.')
     if owner_id == user.id and not manager(user) and not participates_in_project(db, owner, project):
         raise HTTPException(403, 'Join the project before adding your own commitments to it.')
-    if owner:
-        # Managers and administrators can assign anyone in the organization; they join the project.
+    waiting = owner if owner and staffing.needs_approval(db, user, owner, project) else None
+    if waiting:
+        owner_id = None
+    elif owner:
+        # Someone in the manager's reporting line, or anyone for an administrator, joins the project.
         ensure_participant(db, user, owner, project)
     if body.due_date < today():
         raise HTTPException(422, 'New commitments must be due today or later.')
@@ -138,6 +144,8 @@ def create_work(db, user, body: WorkCreate):
     audit(db, user, f'Created “{work.title}” · {body.effort_hours:g}h estimated effort.', work.id)
     if owner_id and owner_id != user.id:
         notify(db, owner_id, f'assigned:{work.id}', f'New proposed commitment: {work.title}. Review and confirm feasibility.', work.id)
+    if waiting:
+        staffing.add_or_request(db, user, waiting, project, work=work)
     db.flush()
     return work
 
@@ -152,11 +160,13 @@ def ensure_participant(db, user, person, project):
 def assign_work(db, user, work, employee_id):
     """Assign, reassign or take a commitment.
 
-    Managers and administrators: any active person in the organization, owned or not.
+    Managers: anyone in their reporting line or already on the project. For anyone else the work keeps its owner and
+    that person's own manager is asked first (talent/staffing.py). Administrators: any active person.
     Everyone else: only take an unassigned commitment for themselves on a project they work on.
     The new owner confirms the commitment unless they took it themselves; on a handover the
     previous owner is told. Completed work is not reassigned.
     """
+    from backend.app.services.talent import staffing
     project = db.get(Project, work.project_id)
     person = db.get(Employee, employee_id)
     if not person or not person.active:
@@ -168,6 +178,9 @@ def assign_work(db, user, work, employee_id):
     taking = person.id == user.id and work.owner_id is None
     if not manager(user) and not (taking and participates_in_project(db, user, project)):
         raise HTTPException(403, 'Managers and administrators assign commitments. You can take an unassigned commitment on a project you work on.')
+    if staffing.needs_approval(db, user, person, project):
+        staffing.add_or_request(db, user, person, project, work=work)
+        return work
     ensure_participant(db, user, person, project)
     previous = db.get(Employee, work.owner_id) if work.owner_id else None
     commitment = latest_commitment(db, work.id)
@@ -186,6 +199,7 @@ def assign_work(db, user, work, employee_id):
     if previous and previous.id not in (person.id, user.id):
         notify(db, previous.id, f'handover:{work.id}:{stamp}', f'{user.name} handed “{work.title}” over to {person.name}. Its history stays with the work.', work.id)
     db.flush()
+    staffing.task_moved(db, work)
     return work
 
 

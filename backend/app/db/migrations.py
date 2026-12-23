@@ -19,7 +19,9 @@ def migrate(engine):
                            ('proactive_checkins', 'BOOLEAN NOT NULL DEFAULT true'), ('checkins_paused_until', 'DATE'),
                            ('brief_enabled', 'BOOLEAN NOT NULL DEFAULT true'), ('brief_time', "VARCHAR(5) NOT NULL DEFAULT '09:30'"),
                            ('brief_sent_on', 'DATE'), ('brief_layout', "VARCHAR(10) NOT NULL DEFAULT 'you'")],
-            'work_items': [('completed_at', 'TIMESTAMP')],
+            'work_items': [('completed_at', 'TIMESTAMP'), ('owner_since', 'TIMESTAMP'), ('ready_at', 'TIMESTAMP')],
+            'dependencies': [('resolved_at', 'TIMESTAMP')],
+            'project_matches': [('read_problem', "VARCHAR(20) NOT NULL DEFAULT ''")],
             'agent_actions': [('base_snapshot', "TEXT NOT NULL DEFAULT '{}'"), ('check_in_id', 'INTEGER REFERENCES check_ins(id)'),
                                ('source', "VARCHAR(20) NOT NULL DEFAULT 'chat'"), ('applied_at', 'TIMESTAMP')],
             'channel_outbox': [('check_in_id', 'INTEGER REFERENCES check_ins(id)'), ('chat_message_name', "VARCHAR(200) NOT NULL DEFAULT ''"),
@@ -75,3 +77,29 @@ def migrate(engine):
             # Tables roles, role_permissions, permission_overrides come from create_all above. The seeded roles
             # are stored, and administrators become super-admins, by permissions.ensure_default_roles at startup.
             conn.execute(text("INSERT INTO schema_migrations(version, description) VALUES(10, 'Editable roles, permissions and super-admins')"))
+        if 11 not in applied:
+            # Tables come from create_all above. Roles stored before these permissions existed get their defaults;
+            # a fresh installation stores them with the roles (permissions.ensure_default_roles).
+            from backend.app.core.permissions import DEFAULT_ROLES
+            for key in ('admin', 'manager', 'employee'):
+                role_id = conn.execute(text('SELECT id FROM roles WHERE key=:key'), {'key': key}).scalar()
+                for (resource, action), reach in DEFAULT_ROLES[key]['permissions'].items() if role_id else ():
+                    row = {'role': role_id, 'resource': resource, 'action': action, 'reach': reach}
+                    if resource in ('skills', 'ratings', 'matching') and not conn.execute(text(
+                            'SELECT id FROM role_permissions WHERE role_id=:role AND resource=:resource AND action=:action'), row).scalar():
+                        conn.execute(text('INSERT INTO role_permissions(organisation_id, role_id, resource, action, reach) '
+                                          'VALUES(1, :role, :resource, :action, :reach)'), row)
+            # Roles a company made: whoever sees profiles keeps seeing the skills on them, and people keep their own up to date.
+            for role_id, resource, reach in conn.execute(text(
+                    "SELECT p.role_id, p.resource, p.reach FROM role_permissions p JOIN roles r ON r.id = p.role_id WHERE p.resource = 'profiles' "
+                    "AND p.action = 'view' AND r.key NOT IN ('super_admin', 'admin', 'manager', 'employee') "
+                    "AND NOT EXISTS (SELECT 1 FROM role_permissions s WHERE s.role_id = p.role_id AND s.resource = 'skills')")).all():
+                for action, skill_reach in (('view', reach), ('edit', 'own')):
+                    conn.execute(text("INSERT INTO role_permissions(organisation_id, role_id, resource, action, reach) VALUES(1, :role, 'skills', :action, :reach)"),
+                                 {'role': role_id, 'action': action, 'reach': skill_reach})
+            # When a task last changed hands, from its history, so that lateness from before a handover is not the new owner's.
+            conn.execute(text(
+                "UPDATE work_items SET owner_since = (SELECT MAX(a.created_at) FROM audit_events a WHERE a.work_item_id = work_items.id AND ("
+                "a.message LIKE 'Handed “' || work_items.title || '” over from %' OR a.message LIKE 'Proposed “' || work_items.title || '” to %' "
+                "OR a.message LIKE '% took “' || work_items.title || '”%')) WHERE owner_since IS NULL"))
+            conn.execute(text("INSERT INTO schema_migrations(version, description) VALUES(11, 'Talent pool: skills, ratings, project matching, approvals')"))

@@ -1,0 +1,603 @@
+/*
+ * Talent pool, skills and employee records. Coral rules hold: every part sits in
+ * a container, and tints carry meaning (red = action needed, amber = needs a
+ * look, green = confirmed, blue = in hand, grey = unknown). Scores keep one
+ * neutral colour: a low number is not an alarm.
+ */
+
+/* Text only for screen readers. */
+.talent-sr {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+.talent-loading {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: var(--space-10);
+  padding: 32px 19px;
+  color: var(--color-muted);
+  font-size: var(--text-11);
+}
+.talent-hint {
+  color: var(--color-muted);
+  font-size: var(--text-10);
+  line-height: 1.6;
+}
+
+/* ---------- Scores and levels ---------- */
+.score {
+  display: inline-grid;
+  gap: 5px;
+  width: 100%;
+  max-width: 120px;
+}
+.score-value {
+  color: var(--color-muted);
+  font-size: var(--text-9);
+  font-variant-numeric: tabular-nums;
+}
+.score-value strong {
+  color: var(--color-ink);
+  font-size: var(--text-15);
+  font-weight: var(--weight-semibold);
+}
+.score-bar {
+  height: 5px;
+  border-radius: var(--radius-pill);
+  background: var(--color-paper-3);
+  overflow: hidden;
+}
+.score-bar i {
+  display: block;
+  height: 100%;
+  border-radius: inherit;
+  background: var(--color-info-ink);
+}
+.score.is-empty {
+  color: var(--color-muted);
+  font-size: var(--text-10);
+}
+.skill-level {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  color: var(--color-ink-2);
+  font-size: var(--text-10);
+}
+.skill-level-steps {
+  display: inline-flex;
+  gap: 2px;
+}
+.skill-level-steps i {
+  width: 9px;
+  height: 5px;
+  border-radius: 2px;
+  background: var(--color-paper-3);
+}
+.skill-level-steps i.on {
+  background: var(--color-info-ink);
+}
+
+/* ---------- Talent pool ---------- */
+.talent-page {
+  display: grid;
+  gap: var(--space-block);
+}
+/* The team filter opens over the rows below it. */
+.talent-page > .panel {
+  overflow: visible;
+}
+.talent-notice {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--space-10);
+  padding: 13px 16px;
+  border-radius: var(--radius-8);
+  box-shadow: var(--shadow-card);
+  font-size: var(--text-11);
+  line-height: 1.6;
+}
+.talent-notice svg {
+  flex-shrink: 0;
+  margin-top: 2px;
+}
+.talent-notice.tone-amber {
+  background: var(--color-warn-soft);
+  color: var(--color-warn-ink);
+}
+.talent-notice.tone-red {
+  background: var(--color-late-soft);
+  color: var(--color-late-ink);
+}
+.talent-search {
+  display: flex;
+  flex: 1 1 200px;
+  align-items: center;
+  gap: 7px;
+  max-width: 300px;
+  height: 34px;
+  padding: 0 11px;
+  border: 1px solid var(--color-rule);
+  border-radius: var(--radius-7);
+  background: var(--color-surface);
+  color: var(--color-muted);
+}
+.talent-search:focus-within {
+  outline: 2px solid var(--color-focus);
+  outline-offset: 1px;
+}
+.talent-search input {
+  flex: 1;
+  min-width: 0;
+  border: 0;
+  outline: none;
+  background: none;
+  color: var(--color-ink);
+  font-size: var(--text-10);
+}
+.talent-selects {
+  flex-wrap: wrap;
+}
+.talent-selects select {
+  height: 34px;
+  max-width: 210px;
+  padding: 0 8px;
+  border-color: var(--color-rule);
+  border-radius: var(--radius-7);
+}
+
+.talent-list,
+.skill-rows,
+.skill-suggestions,
+.talent-skill-rows,
+.factor-rows,
+.factor-reasons,
+.cv-rows,
+.custom-field-rows {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.talent-row {
+  position: relative;
+  display: grid;
+  grid-template-columns:
+    minmax(180px, 1.5fr) minmax(120px, 1fr) minmax(150px, 1.1fr)
+    minmax(80px, 0.6fr) minmax(150px, 1.4fr);
+  gap: 16px;
+  align-items: start;
+  padding: 14px 19px;
+  border-top: 1px solid var(--color-rule);
+}
+.talent-row.has-detail {
+  grid-template-columns:
+    minmax(170px, 1.4fr) repeat(2, minmax(115px, 1fr)) minmax(145px, 1.1fr)
+    minmax(75px, 0.6fr) minmax(130px, 1.2fr);
+}
+.talent-row:last-child {
+  border-radius: 0 0 var(--radius-9) var(--radius-9);
+}
+.talent-row.tone-red {
+  background: color-mix(
+    in oklab,
+    var(--color-late-soft) 70%,
+    var(--color-cotton)
+  );
+}
+.talent-row:hover {
+  background: var(--color-paper);
+}
+.talent-person {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--space-10);
+  min-width: 0;
+}
+.talent-person > div {
+  min-width: 0;
+}
+.talent-person small,
+.talent-cell > small {
+  display: block;
+  color: var(--color-muted);
+  font-size: var(--text-9);
+  line-height: 1.5;
+}
+.talent-open {
+  padding: 0;
+  color: var(--color-ink);
+  font-size: var(--text-12);
+  font-weight: var(--weight-semibold);
+  text-align: left;
+  overflow-wrap: anywhere;
+}
+/* The whole row opens the person; the button keeps a short name for screen readers. */
+.talent-open::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+}
+.talent-open:focus-visible {
+  outline: none;
+}
+.talent-open:focus-visible::after {
+  outline: 2px solid var(--color-focus);
+  outline-offset: -2px;
+}
+.talent-cell {
+  display: grid;
+  gap: 5px;
+  justify-items: start;
+  min-width: 0;
+}
+.talent-cell > strong {
+  color: var(--color-ink);
+  font-size: var(--text-15);
+  font-weight: var(--weight-semibold);
+  font-variant-numeric: tabular-nums;
+}
+.talent-cell > small.talent-confidence {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 3px 6px;
+}
+.talent-cell > small.talent-old {
+  color: var(--color-late-ink);
+}
+.talent-top .skill-tags {
+  margin-top: 0;
+}
+.talent-top .skill-tags span {
+  background: var(--color-paper-2);
+}
+
+/* ---------- One person's rating ---------- */
+.talent-detail {
+  display: grid;
+  padding: 4px 27px 24px;
+}
+.talent-detail > section {
+  display: grid;
+  gap: 12px;
+  padding: 18px 0;
+  border-bottom: 1px solid var(--color-rule);
+}
+.talent-detail > section:last-child {
+  border-bottom: 0;
+}
+.talent-detail h3 {
+  color: var(--color-ink);
+  font-size: var(--text-13);
+  font-weight: var(--weight-semibold);
+}
+.talent-detail > .talent-detail-top {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 14px;
+  color: var(--color-ink-2);
+  font-size: var(--text-10);
+}
+.talent-detail-top .text-button {
+  margin-left: auto;
+}
+.talent-overall {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 14px;
+  color: var(--color-muted);
+  font-size: var(--text-10);
+}
+.talent-overall .score {
+  max-width: 180px;
+}
+.talent-overall .score-value strong {
+  font-size: 28px;
+}
+.talent-stamp {
+  color: var(--color-muted);
+  font-size: var(--text-9);
+}
+.talent-stamp.is-old {
+  padding: 9px 11px;
+  border-radius: var(--radius-6);
+  background: var(--color-warn-soft);
+  color: var(--color-warn-ink);
+  font-size: var(--text-10);
+  line-height: 1.6;
+}
+.factor-rows > li {
+  display: grid;
+  gap: 5px;
+  padding: 11px 0;
+  border-top: 1px solid var(--color-rule);
+  color: var(--color-muted);
+  font-size: var(--text-9);
+}
+.factor-rows > li.no-data {
+  padding-inline: 11px;
+  background: var(--color-wait-soft);
+}
+.factor-line {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  color: var(--color-ink);
+  font-size: var(--text-11);
+}
+.factor-line strong {
+  font-weight: var(--weight-semibold);
+}
+.factor-line .score {
+  justify-items: end;
+  width: 150px;
+  max-width: 45%;
+}
+.factor-line .score-bar {
+  width: 100%;
+}
+.factor-reasons {
+  color: var(--color-ink-2);
+  font-size: var(--text-10);
+  line-height: 1.6;
+}
+.factor-reasons li::before {
+  content: "· ";
+}
+
+/* ---------- Skills on the profile ---------- */
+/* Commitments, then skills, beside the aside. */
+.profile-layout {
+  grid-template-rows: auto 1fr;
+}
+.profile-layout > .skills-panel {
+  grid-column: 1;
+  min-width: 0;
+}
+.profile-layout > .profile-aside {
+  grid-column: 2;
+  grid-row: 1 / span 2;
+}
+.skills-panel > .panel-heading {
+  flex-wrap: wrap;
+}
+.skills-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-7);
+}
+.skills-problem {
+  padding: 0 19px 13px;
+}
+.skills-note {
+  padding: 11px 19px;
+  border-top: 1px solid var(--color-rule);
+  background: var(--color-wait-soft);
+  color: var(--color-wait-ink);
+  font-size: var(--text-10);
+}
+.skill-suggestions li {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 10px;
+  padding: 10px 19px;
+  border-top: 1px solid var(--color-rule);
+  background: var(--color-info-soft);
+  color: var(--color-info-ink);
+  font-size: var(--text-11);
+}
+.skill-suggestions li > span:first-of-type {
+  flex: 1 1 200px;
+}
+.skill-rows > li,
+.talent-skill-rows > li {
+  display: grid;
+  align-items: center;
+  gap: 8px 14px;
+  border-top: 1px solid var(--color-rule);
+}
+.skill-rows > li {
+  grid-template-columns:
+    minmax(140px, 1.5fr) minmax(120px, 1.1fr) minmax(80px, 0.8fr)
+    auto minmax(64px, auto);
+  padding: 11px 19px;
+}
+.skill-rows > li.needs-look {
+  background: color-mix(
+    in oklab,
+    var(--color-warn-soft) 60%,
+    var(--color-cotton)
+  );
+}
+.talent-skill-rows > li {
+  grid-template-columns:
+    minmax(150px, 1.5fr) minmax(120px, 1fr) auto
+    minmax(90px, 0.7fr);
+  padding: 10px 0;
+}
+.skill-main {
+  display: grid;
+  gap: 4px;
+  min-width: 0;
+}
+.skill-main strong {
+  color: var(--color-ink);
+  font-size: var(--text-11);
+  font-weight: var(--weight-semibold);
+  overflow-wrap: anywhere;
+}
+.skill-facts {
+  display: grid;
+  gap: 3px;
+  color: var(--color-muted);
+  font-size: var(--text-9);
+}
+.skill-rows .badge,
+.talent-skill-rows .badge {
+  justify-self: start;
+}
+.skill-buttons {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 4px;
+}
+
+/* ---------- Checking a CV ---------- */
+.cv-rows li {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1.4fr) minmax(0, 1.2fr) 84px;
+  align-items: center;
+  gap: 8px;
+  padding: 9px 0;
+  border-top: 1px solid var(--color-rule);
+}
+.cv-rows li.is-off {
+  background: var(--color-wait-soft);
+}
+.cv-rows input[type="checkbox"] {
+  width: 18px;
+  height: 18px;
+  accent-color: var(--color-brand);
+}
+.cv-rows small {
+  grid-column: 2 / -1;
+  color: var(--color-muted);
+  font-size: var(--text-9);
+}
+
+/* ---------- Employee record ---------- */
+.record-panel dl > div {
+  gap: 12px;
+}
+.record-panel dd {
+  text-align: right;
+  overflow-wrap: anywhere;
+}
+.record-panel dd.is-empty {
+  color: var(--color-muted);
+  font-weight: var(--weight-regular);
+}
+.record-panel .talent-loading {
+  padding: 14px 0 4px;
+}
+.custom-fields {
+  grid-column: 1 / -1;
+}
+.custom-field-rows li {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto auto;
+  align-items: center;
+  gap: 12px;
+  padding: 11px 19px;
+  border-bottom: 1px solid var(--color-rule);
+}
+.custom-field-rows li.is-off {
+  background: var(--color-wait-soft);
+}
+.custom-field-rows strong {
+  display: block;
+  color: var(--color-ink);
+  font-size: var(--text-11);
+  font-weight: var(--weight-semibold);
+  overflow-wrap: anywhere;
+}
+.custom-field-rows small {
+  color: var(--color-muted);
+  font-size: var(--text-9);
+}
+.custom-field-none {
+  padding: 14px 19px;
+  border-bottom: 1px solid var(--color-rule);
+}
+.custom-field-form {
+  padding: 18px 19px;
+}
+
+/* ---------- Narrower screens ---------- */
+@media (max-width: 1200px) {
+  .talent-row,
+  .talent-row.has-detail {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+  .talent-person {
+    grid-column: 1 / -1;
+  }
+  .talent-top {
+    grid-column: span 2;
+  }
+}
+@media (max-width: 1000px) {
+  .profile-layout {
+    grid-template-rows: none;
+  }
+  .profile-layout > .profile-aside,
+  .profile-layout > .skills-panel {
+    grid-column: 1;
+    grid-row: auto;
+  }
+}
+@media (max-width: 760px) {
+  .talent-search,
+  .talent-selects,
+  .talent-selects select {
+    max-width: none;
+  }
+  .talent-search,
+  .talent-selects {
+    flex: 1 1 100%;
+  }
+  .talent-selects > * {
+    flex: 1 1 130px;
+  }
+  .talent-selects .multi-filter-trigger {
+    width: 100%;
+  }
+  .talent-row,
+  .talent-row.has-detail {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 12px;
+    padding: 14px 16px;
+  }
+  .talent-detail {
+    padding: 0 18px 18px;
+  }
+  .skill-rows > li,
+  .talent-skill-rows > li {
+    grid-template-columns: minmax(0, 1fr) auto;
+  }
+  .skill-rows > li {
+    padding: 12px 16px;
+  }
+  .skill-buttons {
+    justify-content: flex-start;
+  }
+  .cv-rows li {
+    grid-template-columns: auto minmax(0, 1fr) 84px;
+  }
+  .cv-rows li > input:not([type]) {
+    grid-column: 2 / -1;
+  }
+  .cv-rows li > select {
+    grid-column: 2;
+  }
+  .custom-field-rows li {
+    grid-template-columns: minmax(0, 1fr) auto;
+    padding: 11px 16px;
+  }
+  .custom-field-rows li > div {
+    grid-column: 1 / -1;
+  }
+  .custom-field-rows li > .badge {
+    justify-self: start;
+  }
+}

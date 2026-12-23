@@ -42,9 +42,23 @@ async def _chat_completion(messages: list[dict], params: dict | None = None) -> 
         return response.json()
 
 
+_default_temperature_only: set[str] = set()
+
+
 async def chat_json(messages: list[dict], *, name: str, **params) -> str:
     """The reply text of one JSON-mode completion. Raises httpx errors, KeyError/IndexError on a malformed response.
     `name` labels the run in LangSmith (e.g. assistant_model, checkin_extract)."""
-    data = await _chat_completion(messages, {'response_format': {'type': 'json_object'}, **params},
-                                  langsmith_extra={'name': name})
+    model = settings()[1]
+    if model in _default_temperature_only:
+        params.pop('temperature', None)
+    call = lambda: _chat_completion(messages, {'response_format': {'type': 'json_object'}, **params}, langsmith_extra={'name': name})
+    try:
+        data = await call()
+    except httpx.HTTPStatusError as exc:
+        # Some models take only their default temperature and refuse the whole request: ask again without it, and remember.
+        if 'temperature' not in params or exc.response.status_code != 400 or 'temperature' not in exc.response.text:
+            raise
+        _default_temperature_only.add(model)
+        params.pop('temperature')
+        data = await call()
     return data['choices'][0]['message']['content']

@@ -8,7 +8,8 @@ from backend.app.core import permissions as perms
 from backend.app.services.work import audit
 from backend.app.core.access import profile_ids
 from pydantic import BaseModel
-from backend.app.services.projects import add_project_member, can_manage_members, project_detail, remove_project_member
+from backend.app.services.projects import can_manage_members, project_detail, remove_project_member, tell_added
+from backend.app.services.talent import staffing
 from backend.app.services.work import visible_projects
 
 router = APIRouter()
@@ -33,10 +34,17 @@ def add_project(body: ProjectCreate, user: Employee = Depends(current_user), db:
     project = Project(**body.model_dump(exclude={'member_ids'}))
     db.add(project)
     db.flush()
-    db.add_all([ProjectMember(project_id=project.id, employee_id=person_id) for person_id in members])
+    waiting = [person for person_id in members if staffing.needs_approval(db, user, person := db.get(Employee, person_id), None)]
+    db.add_all([ProjectMember(project_id=project.id, employee_id=person_id) for person_id in members if person_id not in {p.id for p in waiting}])
+    db.flush()
     audit(db, user, f'Created project “{body.name}”.')
+    for person_id in members:
+        if person_id not in {p.id for p in waiting}:
+            tell_added(db, user, db.get(Employee, person_id), project)
+    for person in sorted(waiting, key=lambda p: p.id):
+        staffing.add_or_request(db, user, person, project)
     db.commit()
-    return {'id': project.id}
+    return {'id': project.id, 'requested': [p.id for p in waiting]}
 
 
 @router.get('/api/projects/{project_id}')
@@ -60,9 +68,12 @@ def add_member(project_id: int, body: MemberInput, user: Employee = Depends(curr
     project = _project(db, user, project_id)
     if not can_manage_members(db, user, project):
         raise HTTPException(403, 'Administrators and managers on the project add people to it.')
-    add_project_member(db, user, db.get(Employee, body.employee_id), project)
+    person = db.get(Employee, body.employee_id)
+    outcome = staffing.add_or_request(db, user, person, project)
+    if outcome['status'] == 'already':
+        raise HTTPException(409, f'{person.name} is already on this project.')
     db.commit()
-    return project_detail(db, user, project_id)
+    return project_detail(db, user, project_id) | {'staffing_request': staffing.notice(db, outcome['request_id'])}
 
 
 @router.delete('/api/projects/{project_id}/members/{employee_id}')

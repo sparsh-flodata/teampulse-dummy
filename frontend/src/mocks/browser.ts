@@ -2,8 +2,10 @@ import { setupWorker } from "msw/browser";
 import { attachmentHandlers } from "./handlers/attachments";
 import { authHandlers } from "./handlers/auth";
 import { coordinationHandlers } from "./handlers/coordination";
+import { matchingHandlers } from "./handlers/matching";
 import { workspaceHandlers } from "./handlers/workspace";
 import { roleHandlers } from "./handlers/roles";
+import { talentHandlers } from "./handlers/talent";
 import { resetMockData } from "./db";
 
 export const worker = setupWorker(
@@ -12,6 +14,8 @@ export const worker = setupWorker(
   ...coordinationHandlers,
   ...attachmentHandlers,
   ...roleHandlers,
+  ...talentHandlers,
+  ...matchingHandlers,
 );
 
 export async function startMocks() {

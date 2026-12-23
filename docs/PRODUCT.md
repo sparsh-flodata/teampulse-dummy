@@ -26,6 +26,6 @@ TeamPulse coordinates employee-reported and manager-assigned work. The pilot pro
 - Only the work owner can confirm completion and revised dates. Managers can set priorities with an explanation.
 - Work cannot complete with unresolved dependencies; dependency cycles are rejected.
 - Conversations are private; project work and its update history are shared with the owning team. Managers can open full profiles for direct/indirect reports; the Management can inspect the organization.
-- Recorded changes and proposals are auditable. No surveillance or performance scoring.
+- Recorded changes and proposals are auditable. No surveillance. Ratings cover skills and delivery to help staff projects; managers see them, delays caused by other people's work do not count, and they never decide anything on their own (docs/TALENT_POOL.md).
 
 The seven original pilot profiles are retained alongside 58 supplied company email accounts. Reporting lines, titles, skills, projects, and work are illustrative and editable. The remaining production and intelligence work is recorded in ROADMAP.md.

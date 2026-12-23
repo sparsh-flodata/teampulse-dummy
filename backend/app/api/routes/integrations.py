@@ -280,6 +280,15 @@ async def google_chat_events(request: Request, background: BackgroundTasks, db: 
     if kind == 'ADDED_TO_SPACE':
         return _reply(f'Connected to TeamPulse as {employee.name}. ' + HELP, addon)
     if kind == 'CARD_CLICKED':
+        from backend.app.services.talent import chat as talent_chat
+        params = _click_params(event)
+        if talent_chat.owns(params):  # may run the scoring model, so it can answer late like a message
+            async def clicked(session, person):
+                reply, replace = await talent_chat.click(session, person, params, talent_chat.form_values(event))
+                return _send(reply, addon, new=not replace)
+            if not google_chat.outbound_enabled():
+                return await clicked(db, employee)
+            return await _within_deadline(db, employee.id, clicked, addon, started)
         return _handle_click(db, employee, event, message, addon)
 
     text = (message.get('argumentText') or message.get('text') or '').strip()
@@ -358,7 +367,8 @@ async def _within_deadline(db: Session, employee_id: int, answer, addon: bool, s
 
 def _message_of(response: dict) -> dict:
     """Extract the Chat message from either classic Chat or add-on event response formats."""
-    message = response.get('hostAppDataAction', {}).get('chatDataAction', {}).get('createMessageAction', {}).get('message', response)
+    action = response.get('hostAppDataAction', {}).get('chatDataAction', {})
+    message = (action.get('createMessageAction') or action.get('updateMessageAction') or {}).get('message', response)
     return {key: value for key, value in message.items() if key != 'actionResponse'}
 
 
