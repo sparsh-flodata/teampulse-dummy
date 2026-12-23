@@ -10,20 +10,24 @@ export function Toast() {
     const timer = setTimeout(dismissToast, 4500);
     return () => clearTimeout(timer);
   }, [toast, toastId]);
-  if (!toast) return null;
+  // The live region is always there: one that appears with its text is often not announced.
   return (
-    <div className="toast" role="status">
-      <span className="toast-check">
-        <Check size={13} />
-      </span>
-      {toast}
-      <button
-        className="icon-button"
-        onClick={dismissToast}
-        aria-label="Dismiss message"
-      >
-        <X size={14} />
-      </button>
+    <div role="status">
+      {toast && (
+        <div className="toast">
+          <span className="toast-check">
+            <Check size={13} />
+          </span>
+          {toast}
+          <button
+            className="icon-button"
+            onClick={dismissToast}
+            aria-label="Dismiss message"
+          >
+            <X size={14} />
+          </button>
+        </div>
+      )}
     </div>
   );
 }

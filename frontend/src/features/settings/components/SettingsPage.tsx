@@ -6,6 +6,8 @@ import { AdminCheckInsPanel } from "./AdminCheckInsPanel";
 import { CheckInsPanel } from "./CheckInsPanel";
 import { GoogleChatPanel } from "./GoogleChatPanel";
 import { CustomFieldsPanel } from "@/features/employee-db/components/CustomFieldsPanel";
+import { GroupChatRecordingSection } from "@/features/knowledge/components/GroupChatRecording";
+import { useRequestsFirst } from "@/features/knowledge/hooks";
 import { bind, errorMessage } from "@/lib/forms";
 import { useWorkspace, useWorkspaceMutation } from "@/features/workspace/hooks";
 import { hasEverywhere } from "@/features/workspace/permissions";
@@ -18,6 +20,11 @@ import {
 export function SettingsPage() {
   const state = useWorkspace();
   const p = state.user;
+  const decidesRecording = hasEverywhere(
+    state.permissions,
+    "knowledge.approve",
+  );
+  const requestsFirst = useRequestsFirst(decidesRecording);
   const [error, setError] = useState("");
   const save = useWorkspaceMutation(
     updateAvailability,
@@ -40,6 +47,12 @@ export function SettingsPage() {
       }
     },
   });
+  const checkIns = hasEverywhere(state.permissions, "settings.view") && (
+    <AdminCheckInsPanel key="check-ins" />
+  );
+  const recording = (
+    <GroupChatRecordingSection key="recording" allowed={decidesRecording} />
+  );
   return (
     <div className="settings-grid">
       <section className="panel">
@@ -187,9 +200,7 @@ export function SettingsPage() {
           </div>
         </section>
       </div>
-      {hasEverywhere(state.permissions, "settings.view") && (
-        <AdminCheckInsPanel />
-      )}
+      {requestsFirst ? [recording, checkIns] : [checkIns, recording]}
       {hasEverywhere(state.permissions, "settings.edit") && (
         <CustomFieldsPanel />
       )}

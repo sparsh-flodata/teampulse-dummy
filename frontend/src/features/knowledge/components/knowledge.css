@@ -1,0 +1,424 @@
+/* Settings → Group chat recording. A full-width stack of panels in the settings
+   grid: every part sits in its own container (no card in a card); containers and
+   rows that need attention carry the soft tint of their meaning. */
+
+.kb,
+.kb-forbidden {
+  /* Side padding of every row, the same as .panel-heading (base.css) */
+  --kb-side: 19px;
+  grid-column: 1 / -1;
+  /* Links land below the sticky 58px top bar, not under it. */
+  scroll-margin-top: 72px;
+}
+.kb {
+  display: grid;
+  gap: var(--space-block);
+}
+@media (max-width: 1200px) {
+  .kb,
+  .kb-forbidden {
+    --kb-side: 15px;
+  }
+}
+
+.kb .panel-heading {
+  border-bottom: 1px solid var(--color-border);
+  align-items: flex-start;
+}
+.kb .panel-heading > div {
+  flex: 1;
+  min-width: 0;
+}
+.kb .panel-heading > svg {
+  color: oklch(50.6% 0.009 55);
+  flex-shrink: 0;
+}
+/* Nothing below the heading: no rule under it */
+.kb .panel-heading:last-child {
+  border-bottom: 0;
+}
+/* The parts of the section, one step below its title */
+.kb :is(.panel-heading, summary) h3 {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 8px;
+  font-size: var(--text-13);
+  font-weight: var(--weight-bold);
+  letter-spacing: -0.25px;
+  color: oklch(31.3% 0.012 40);
+}
+/* Headings take the focus on arrival and after a decision: the ring hugs the text. */
+.kb :is(h2, h3)[tabindex],
+.kb-forbidden h3 {
+  width: fit-content;
+  max-width: 100%;
+  border-radius: var(--radius-4);
+}
+.kb .panel-heading p {
+  max-width: 78ch;
+  text-wrap: pretty;
+  line-height: 1.6;
+}
+.kb code {
+  font-family: var(--font-mono);
+  font-size: 0.92em;
+  padding: 1px 5px;
+  border-radius: var(--radius-4);
+  background: color-mix(in oklab, var(--color-ink) 6%, transparent);
+}
+
+/* Tints by meaning (tokens.css status families) */
+.kb .panel.tone-amber {
+  background: var(--color-warn-soft);
+}
+.kb .panel.tone-amber > .panel-heading,
+.kb .panel.tone-amber .kb-row + .kb-row {
+  border-color: color-mix(
+    in oklab,
+    var(--color-warn-ink) 18%,
+    var(--color-warn-soft)
+  );
+}
+.kb-count {
+  display: inline-grid;
+  place-items: center;
+  min-width: 20px;
+  height: 20px;
+  padding: 0 6px;
+  border-radius: var(--radius-pill);
+  background: color-mix(in oklab, var(--color-ink) 9%, transparent);
+  font-size: var(--text-9);
+  font-weight: var(--weight-semibold);
+  font-variant-numeric: tabular-nums;
+}
+
+/* A line across a panel: loading, what did not load, an unfinished setup */
+.kb-notice {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  padding: 13px var(--kb-side);
+  font-size: var(--text-11);
+  line-height: 1.6;
+  color: var(--color-ink-2);
+}
+.kb-notice > svg {
+  margin-top: 3px;
+  flex-shrink: 0;
+}
+.kb-notice > div {
+  flex: 1;
+  min-width: 0;
+}
+.kb-notice.tone-amber {
+  background: var(--color-warn-soft);
+}
+.kb-notice.tone-amber > svg,
+.kb-notice.tone-amber strong {
+  color: var(--color-warn-ink);
+}
+.kb-notice.tone-red {
+  background: var(--color-late-soft);
+}
+.kb-notice.tone-red > svg,
+.kb-notice.tone-red strong {
+  color: var(--color-late-ink);
+}
+
+/* Details: the setup in facts */
+.kb-facts {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(170px, 1fr));
+  gap: 12px 18px;
+  padding: 16px var(--kb-side) 18px;
+  margin: 0;
+}
+.kb-facts dt {
+  font-size: var(--text-9);
+  color: oklch(50% 0.009 55);
+}
+.kb-facts dd {
+  margin: 4px 0 0;
+  font-size: var(--text-11);
+  font-weight: var(--weight-medium);
+  color: var(--color-ink);
+}
+
+/* Rows */
+.kb-rows {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+.kb-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 8px 16px;
+  align-items: start;
+  padding: 13px var(--kb-side);
+  font-size: var(--text-11);
+}
+.kb-row + .kb-row {
+  border-top: 1px solid var(--color-border);
+}
+.kb-row.tone-red {
+  background: var(--color-late-soft);
+}
+.kb-row.tone-amber {
+  background: var(--color-warn-soft);
+}
+.kb-row.tone-neutral {
+  background: var(--color-wait-soft);
+}
+.kb-row-main {
+  display: grid;
+  gap: 5px;
+  min-width: 0;
+}
+.kb-row-title {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+.kb-row-title strong {
+  color: var(--color-ink);
+  font-size: var(--text-12);
+  overflow-wrap: anywhere;
+}
+.kb-row-meta {
+  color: oklch(47.6% 0.012 40);
+}
+.kb-quote {
+  padding: 6px 10px;
+  border-left: 2px solid color-mix(in oklab, var(--color-ink) 22%, transparent);
+  color: var(--color-ink-2);
+  font-style: italic;
+  overflow-wrap: anywhere;
+}
+.kb-note {
+  color: oklch(46% 0.012 40);
+  font-size: var(--text-10);
+}
+.kb-stats {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 14px;
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  color: oklch(45% 0.012 40);
+  font-variant-numeric: tabular-nums;
+}
+.kb-problem {
+  display: flex;
+  gap: 8px;
+  align-items: flex-start;
+  color: var(--color-late-ink);
+  font-size: var(--text-10);
+  line-height: 1.6;
+}
+.kb-row.tone-amber .kb-problem {
+  color: var(--color-warn-ink);
+}
+.kb-problem > svg {
+  margin-top: 3px;
+  flex-shrink: 0;
+}
+.kb-actions {
+  display: flex;
+  gap: 8px;
+  justify-content: flex-end;
+}
+/* Destructive actions: ink stays calm, red on intent */
+.button.kb-danger {
+  color: var(--color-late-ink);
+}
+.button.kb-danger:hover:not(:disabled) {
+  border-color: color-mix(in oklab, var(--color-late-ink) 45%, transparent);
+  background: var(--color-late-soft);
+}
+/* Disabled for a reason that is explained next to it (not busy): no wait cursor. */
+.kb .button:disabled[aria-describedby] {
+  cursor: not-allowed;
+}
+/* Being sent: it looks busy but keeps the keyboard focus. */
+.kb .button[aria-disabled="true"] {
+  cursor: wait;
+  opacity: 0.55;
+}
+
+/* Folded panels: not recorded, details */
+.kb-fold summary {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 4px 12px;
+  padding: 16px var(--kb-side);
+  cursor: pointer;
+  list-style: none;
+}
+.kb-fold summary::-webkit-details-marker {
+  display: none;
+}
+.kb-fold summary h3::before {
+  /* The empty text after the slash keeps screen readers from reading the arrow. */
+  content: "▸" / "";
+  color: oklch(52% 0.009 55);
+  transition: transform 0.15s ease;
+}
+.kb-fold details[open] summary h3::before {
+  transform: rotate(90deg);
+}
+.kb-fold summary small {
+  font-size: var(--text-9);
+  color: oklch(47.6% 0.012 40);
+}
+.kb-fold summary:focus-visible {
+  outline: 2px solid var(--color-focus);
+  outline-offset: -2px;
+}
+.kb-fold details[open] summary {
+  border-bottom: 1px solid var(--color-border);
+}
+
+/* Delete one person's messages */
+.kb-forget-body {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: 12px;
+  padding: 16px var(--kb-side) 6px;
+}
+.kb-forget-body label {
+  display: grid;
+  gap: 6px;
+  font-size: var(--text-10);
+  font-weight: var(--weight-medium);
+  color: oklch(43.4% 0.012 40);
+}
+/* The same field as the other Settings forms (.form select) */
+.kb-forget-body select {
+  min-width: 240px;
+  max-width: 100%;
+  min-height: 39px;
+  padding: 9px 10px;
+  border: 1px solid oklch(91.8% 0.007 55);
+  border-radius: var(--radius-6);
+  background: var(--color-surface);
+  color: oklch(37.3% 0.012 40);
+  font-size: var(--text-12);
+}
+.kb-forget-body .button {
+  min-height: 39px;
+}
+.kb-result {
+  padding: 4px var(--kb-side) 14px;
+  font-size: var(--text-11);
+  color: var(--color-done-ink);
+}
+
+/* Dialog details */
+.kb-consequences {
+  display: grid;
+  gap: 6px;
+  margin: 0;
+  padding: 12px 14px 12px 30px;
+  list-style: disc;
+  border-radius: var(--radius-8);
+  background: var(--color-wait-soft);
+  font-size: var(--text-11);
+  line-height: 1.6;
+  color: var(--color-ink-2);
+}
+.kb-note-foot {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+  margin-top: 6px;
+  font-size: var(--text-10);
+  color: oklch(49% 0.012 40);
+}
+.kb-counter {
+  font-variant-numeric: tabular-nums;
+}
+
+/* Someone without the permission who followed a link here */
+.kb-forbidden {
+  display: flex;
+  gap: 12px;
+  align-items: flex-start;
+  padding: 18px var(--kb-side);
+  background: var(--color-wait-soft);
+}
+.kb-forbidden > svg {
+  color: var(--color-wait-ink);
+  flex-shrink: 0;
+  margin-top: 2px;
+}
+.kb-forbidden p {
+  margin-top: 4px;
+  color: var(--color-ink-2);
+  line-height: 1.6;
+}
+
+@media (max-width: 720px) {
+  .kb-row {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .kb-actions {
+    justify-content: flex-start;
+  }
+  .kb-forget-body select {
+    min-width: 0;
+    width: 100%;
+  }
+  .kb-forget-body label {
+    flex: 1 1 100%;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .kb-fold summary h3::before {
+    transition: none;
+  }
+}
+
+/* Delete dialog: how many messages go */
+.kb-count-line {
+  padding: 11px 14px;
+  border-radius: var(--radius-8);
+  font-size: var(--text-11);
+  line-height: 1.6;
+}
+.kb-count-line p {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.kb-count-line.tone-red {
+  background: var(--color-late-soft);
+  color: var(--color-late-ink);
+}
+.kb-count-line.tone-neutral {
+  background: var(--color-wait-soft);
+  color: var(--color-ink-2);
+}
+
+.kb-dd-note {
+  display: block;
+  margin-top: 3px;
+  font-size: var(--text-9);
+  font-weight: var(--weight-regular);
+  color: oklch(47.6% 0.012 40);
+  line-height: 1.5;
+}
+
+/* Model use per recorded space: quiet, tokens only (no money) */
+.kb-usage {
+  color: oklch(50% 0.009 55);
+  font-size: var(--text-9);
+  font-variant-numeric: tabular-nums;
+}

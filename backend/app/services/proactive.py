@@ -20,7 +20,7 @@ from zoneinfo import ZoneInfo
 from fastapi import HTTPException
 from sqlalchemy import select
 from sqlalchemy.exc import IntegrityError
-from backend.app.core import config, tracing
+from backend.app.core import config, permissions as perms, tracing
 from backend.app.models import (
     AgentAction, CheckIn, Conversation, Dependency, Employee, MessageReceipt, Project, UpdateRequest, WorkItem, now,
 )
@@ -523,11 +523,26 @@ async def _chat_turn(db, employee, text, channel, request_id=None, *, work_id=No
             offline = routed is intent.OFFLINE
             command = text if offline else routed.command
         command = command if talent_chat.is_match(command) else None
+    if command and not offline and command.lower().startswith('ask knowledge'):
+        # A question about what was said or decided in group chats, or past work over time: the knowledge base answers
+        # from what this person may see. When nothing recorded answers it, the assistant below does (never a keyword handler).
+        from backend.app.services.knowledge import answer as knowledge_answer
+        if perms.allows(db, employee, 'knowledge', 'view'):
+            found = await knowledge_answer.in_dm(db, employee, shown_text or text, fallthrough=True)
+            if found:
+                response = _finish(db, employee, shown, found['reply'], request_id, fingerprint, steps=('knowledge_answer',))
+                return response | ({'chat_message': found['chat']} if found.get('chat') else {})
+        command = None
     if command:
         talent = await talent_chat.handle(db, employee, command, shown_text, chat_attachments, channel, offline)
         if talent:  # the history keeps a neutral line; scores and project needs are only in the card
             response = _finish(db, employee, talent['asked'] or shown, talent['note'], request_id, fingerprint, steps=('talent',))
             return response | ({'chat_message': talent['chat']} if talent['chat'] else {})
+        from backend.app.services.knowledge import chat as knowledge_chat
+        recorded = knowledge_chat.handle_dm(db, employee, command, offline)
+        if recorded:  # which group spaces are recorded; the card carries the names
+            response = _finish(db, employee, shown, recorded['reply'], request_id, fingerprint, steps=('knowledge',))
+            return response | ({'chat_message': recorded['chat']} if recorded['chat'] else {})
         answer = tracing.span('manager_chat', manager_chat.handle)(db, employee, command, confirming=newest_check_in(db, employee, ('Confirming',)) is not None)
         if answer:
             response = _finish(db, employee, shown, answer['reply'], request_id, fingerprint, steps=('manager_chat',))

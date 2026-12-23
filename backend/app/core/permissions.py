@@ -28,6 +28,9 @@ CATALOGUE = {
     'skills': ('Skills', ('view', 'edit', 'approve'), False),
     'ratings': ('Employee ratings', ('view',), False),  # reaching yourself needs `own` or `everyone` (talent/ratings.py)
     'matching': ('Project matching', ('create',), True),
+    # Group chat recording (docs/KNOWLEDGE_BASE_PLAN.md): view = use the knowledge base, create = ask to record a space
+    # one is a member of, approve = approve, reject or stop recording, and see every recorded space.
+    'knowledge': ('Company knowledge (group chats)', ('view', 'create', 'approve'), True),
     'org': ('Teams & org chart', ('view', 'create', 'edit', 'delete'), True),
     'audit': ('Audit log', ('view',), True),
     'settings': ('Settings & integrations', ('view', 'edit'), True),
@@ -50,6 +53,7 @@ DEFAULT_ROLES = {
                 'permissions': _all('reports', 'tasks', 'dependencies')
                 | _all('reports', 'profiles', 'hr_fields', 'reports', 'onboarding', actions=('view',))
                 | _all('reports', 'skills', actions=('view', 'approve')) | _all('reports', 'ratings')
+                | _all('everyone', 'knowledge', actions=('view', 'create'))
                 | {('skills', 'edit'): 'own', ('matching', 'create'): 'everyone',
                    ('profiles', 'edit'): 'own', ('onboarding', 'approve'): 'reports',
                    ('projects', 'view'): 'reports', ('projects', 'create'): 'team', ('projects', 'edit'): 'team',
@@ -57,6 +61,7 @@ DEFAULT_ROLES = {
     'employee': {'name': 'Employee', 'is_default': True, 'description': 'Plans and reports their own work.',
                  'permissions': _all('own', 'tasks', 'dependencies', actions=('view', 'create', 'edit'))
                  | _all('own', 'skills', actions=('view', 'edit'))
+                 | _all('everyone', 'knowledge', actions=('view', 'create'))
                  | {('projects', 'view'): 'own', ('profiles', 'view'): 'own', ('profiles', 'edit'): 'own',
                     ('hr_fields', 'view'): 'own', ('onboarding', 'view'): 'own', ('reports', 'view'): 'own',
                     ('employees', 'view'): 'everyone', ('org', 'view'): 'everyone'}},

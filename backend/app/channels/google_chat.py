@@ -87,9 +87,11 @@ def verify_event(authorization: str) -> dict:
 # ---- Outbound ---------------------------------------------------------------------
 
 class _AppToken:
-    """OAuth access token for the app's service account, cached until shortly before expiry."""
+    """OAuth access token for the app's service account, cached until shortly before expiry.
+    `scope` is one or more space-separated scopes; `subject` makes it a domain-wide delegation token for that user."""
 
-    def __init__(self):
+    def __init__(self, scope: str = SCOPE, subject: str = ''):
+        self.scope, self.subject = scope, subject
         self.lock = threading.Lock()
         self.value, self.expires = '', 0.0
 
@@ -100,8 +102,10 @@ class _AppToken:
             key = json.loads(Path(GOOGLE_CHAT_SERVICE_ACCOUNT_FILE).read_text(encoding='utf-8'))
             issued = int(time.time())
             token_uri = key.get('token_uri', 'https://oauth2.googleapis.com/token')
-            assertion = jwt.encode({'iss': key['client_email'], 'scope': SCOPE, 'aud': token_uri, 'iat': issued, 'exp': issued + 3600},
-                                   key['private_key'], algorithm='RS256', headers={'kid': key.get('private_key_id', '')})
+            claims = {'iss': key['client_email'], 'scope': self.scope, 'aud': token_uri, 'iat': issued, 'exp': issued + 3600}
+            if self.subject:
+                claims['sub'] = self.subject
+            assertion = jwt.encode(claims, key['private_key'], algorithm='RS256', headers={'kid': key.get('private_key_id', '')})
             response = httpx.post(token_uri, data={'grant_type': 'urn:ietf:params:oauth:grant-type:jwt-bearer', 'assertion': assertion}, timeout=15)
             response.raise_for_status()
             data = response.json()
@@ -110,6 +114,15 @@ class _AppToken:
 
 
 _token = _AppToken()
+_tokens: dict[tuple[str, str], _AppToken] = {}
+_tokens_lock = threading.Lock()
+
+
+def token_for(scope: str, subject: str = '') -> str:
+    """An access token for other scopes of the same service account (the knowledge base's chat.app.* and Directory scopes)."""
+    with _tokens_lock:
+        holder = _tokens.setdefault((scope, subject), _AppToken(scope, subject))
+    return holder.get()
 
 
 CARD_PREFIX = 'card:'
@@ -119,7 +132,9 @@ def send_message(space: str, text: str) -> dict:
     """Post a message to a space the app is a member of. Returns the created message ({'name', 'thread': {'name'}}).
     Text starting with CARD_PREFIX holds a full JSON message (cardsV2); anything else is markdown text."""
     body = json.loads(text[len(CARD_PREFIX):]) if text.startswith(CARD_PREFIX) else {'text': to_google_chat(text)}
-    response = httpx.post(f'{CHAT_API}/{space}/messages', json=body,
+    # Without this option Chat ignores the thread and starts a new one.
+    in_thread = {'messageReplyOption': 'REPLY_MESSAGE_FALLBACK_TO_NEW_THREAD'} if body.get('thread') else None
+    response = httpx.post(f'{CHAT_API}/{space}/messages', json=body, params=in_thread,
                           headers={'Authorization': 'Bearer ' + _token.get()}, timeout=15)
     response.raise_for_status()
     return response.json()
@@ -144,6 +159,19 @@ def queue_card(db, employee_id: int, message: dict) -> bool:
     return queue_message(db, employee_id, CARD_PREFIX + json.dumps(message))
 
 
+def queue_space_message(db, space: str, text: str | dict, employee_id: int, thread: str = '') -> bool:
+    """Queue a message for a group space the app is a member of (markdown text, or a card dict), as a reply in `thread`
+    (spaces/{id}/threads/{id}) when given. `employee_id` is who caused it (for the record); it does not need a Chat link."""
+    if not outbound_enabled() or not space:
+        return False
+    if thread:
+        text = (text if isinstance(text, dict) else {'text': to_google_chat(text)}) | {'thread': {'name': thread}}
+    body = CARD_PREFIX + json.dumps(text) if isinstance(text, dict) else text
+    db.add(OutboxMessage(channel='google_chat', employee_id=employee_id, space=space, text=body, status='Pending'))
+    db.flush()
+    return True
+
+
 def media_request(resource_name: str) -> tuple[str, dict]:
     """URL and headers to download an attachment the app received (Chat API media endpoint, chat.bot scope).
     Blocking (the token may be fetched); call it from a worker thread."""
@@ -163,13 +191,14 @@ def _process_outbox(db, sender) -> int:
     sent = 0
     pending = db.scalars(select(OutboxMessage).where(OutboxMessage.channel == 'google_chat', OutboxMessage.status == 'Pending').order_by(OutboxMessage.id).limit(50))
     for message in list(pending):
-        link = db.get(ChatLink, message.employee_id)
+        to_space = getattr(message, 'space', '') or ''
+        link = db.get(ChatLink, message.employee_id) if not to_space else None
         request = db.get(UpdateRequest, message.update_request_id) if message.update_request_id else None
         message.attempts += 1
         try:
-            if not link:
+            if not link and not to_space:
                 raise RuntimeError('The recipient disconnected Google Chat.')
-            created = send_message(link.space, message.text)
+            created = send_message(to_space or link.space, message.text)
             message.status, message.sent_at, message.last_error = 'Sent', now(), ''
             if isinstance(created, dict):  # remembered, so a reply quoting this message (or in its thread) finds it
                 message.chat_message_name = str(created.get('name') or '')[:200]
@@ -181,7 +210,7 @@ def _process_outbox(db, sender) -> int:
             # Keep the error short and free of response bodies (they can echo message text).
             detail = f'HTTP {exc.response.status_code}' if isinstance(exc, httpx.HTTPStatusError) else type(exc).__name__ if not isinstance(exc, RuntimeError) else str(exc)
             message.last_error = detail[:200]
-            if message.attempts >= MAX_ATTEMPTS or not link:
+            if message.attempts >= MAX_ATTEMPTS or (not link and not to_space):
                 message.status = 'Failed'
                 if request:
                     request.delivery_detail = 'Delivered to the TeamPulse update inbox. The Google Chat message could not be sent.'

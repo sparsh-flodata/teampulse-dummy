@@ -17,7 +17,8 @@ APP_URL = os.getenv('APP_URL', 'http://127.0.0.1:8787').rstrip('/')
 # through a tunnel. Set PUBLIC_HOST_OPEN=true on a real deployment that should serve the app.
 PUBLIC_HOST = (urlparse(APP_URL).hostname or '').lower()
 PUBLIC_HOST_RESTRICTED = PUBLIC_HOST not in ('', 'localhost', '127.0.0.1') and os.getenv('PUBLIC_HOST_OPEN', 'false').lower() != 'true'
-PUBLIC_PATHS = ('/api/integrations/google-chat/events', '/api/health')
+KB_PUSH_PATH = '/api/integrations/google-chat/pubsub'  # Pub/Sub delivers recorded group-space messages here
+PUBLIC_PATHS = ('/api/integrations/google-chat/events', KB_PUSH_PATH, '/api/health')
 
 
 def app_link(path: str = '/') -> str:
@@ -65,6 +66,33 @@ GOOGLE_CHAT_AUDIENCE = os.getenv('GOOGLE_CHAT_AUDIENCE', '').strip()
 GOOGLE_CHAT_ENDPOINT = os.getenv('GOOGLE_CHAT_ENDPOINT', APP_URL + '/api/integrations/google-chat/events').strip()
 # Service-account key (JSON) the app uses to send messages on its own.
 GOOGLE_CHAT_SERVICE_ACCOUNT_FILE = os.getenv('GOOGLE_CHAT_SERVICE_ACCOUNT_FILE', '').strip()
+
+# ---- Company knowledge base: group chat recording (docs/KNOWLEDGE_BASE_PLAN.md, docs/KNOWLEDGE_BASE_SETUP.md) ----
+# Off until KB_PUBSUB_TOPIC and KB_PUSH_SERVICE_ACCOUNT are set (plus the Chat service-account key above).
+# Pub/Sub topic the Workspace Events API publishes recorded spaces' messages to: projects/<project>/topics/<topic>.
+KB_PUBSUB_TOPIC = os.getenv('KB_PUBSUB_TOPIC', '').strip()
+# The service account the Pub/Sub push subscription signs its requests with (its email is checked on every push).
+KB_PUSH_SERVICE_ACCOUNT = os.getenv('KB_PUSH_SERVICE_ACCOUNT', '').strip().lower()
+# Audience set on the push subscription; defaults to the push endpoint's public URL.
+KB_PUSH_AUDIENCE = os.getenv('KB_PUSH_AUDIENCE', '').strip() or APP_URL + KB_PUSH_PATH
+# true: each event carries the message (subscriptions last at most 4 hours and are renewed);
+# false: events carry only the message name, TeamPulse fetches it (subscriptions last 7 days).
+KB_INCLUDE_RESOURCE = os.getenv('KB_INCLUDE_RESOURCE', 'true').strip().lower() == 'true'
+# Raw message text is emptied after this many days (decision D2); what was summarized from it stays.
+KB_RAW_RETENTION_DAYS = max(1, int(os.getenv('KB_RAW_RETENTION_DAYS', '60')))
+# Renew a subscription when it has less than this left.
+KB_RENEW_BEFORE_MINUTES = max(5, int(os.getenv('KB_RENEW_BEFORE_MINUTES', '60')))
+# Remind administrators of a recording request nobody decided after this many working days.
+KB_REQUEST_REMINDER_DAYS = max(1, int(os.getenv('KB_REQUEST_REMINDER_DAYS', '2')))
+# Sender lookup (decision D5): the Admin SDK Directory API, read-only. When the service account needs domain-wide
+# delegation for it, set the email of an administrator to act as; leave empty if the account holds an admin role itself.
+KB_DIRECTORY_ADMIN = os.getenv('KB_DIRECTORY_ADMIN', '').strip()
+KB_DIRECTORY_LOOKUP = os.getenv('KB_DIRECTORY_LOOKUP', 'true').strip().lower() == 'true'
+# LangSmith: false keeps the words of recorded messages out of traces (the retention period does not reach them there).
+# Turn it on only to debug summaries in a test space. Answers and digests are traced like the rest of the chatbot.
+KB_TRACE_MESSAGES = os.getenv('KB_TRACE_MESSAGES', 'false').strip().lower() == 'true'
+# Embeddings for knowledge search (decision D4, used from step 5): openai or local.
+KB_EMBEDDINGS = os.getenv('KB_EMBEDDINGS', 'openai').strip().lower()
 
 # ---- Proactive assistant (docs/PROACTIVE_ASSISTANT_PLAN.md) ----------------------
 # Kill switch: when false, nothing is sent to anyone on a schedule.

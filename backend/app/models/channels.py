@@ -38,3 +38,5 @@ class OutboxMessage(Base):
     chat_message_name: Mapped[str] = mapped_column(String(200), default='', index=True)  # spaces/x/messages/y once sent
     chat_thread_name: Mapped[str] = mapped_column(String(200), default='')
     check_in_id: Mapped[int | None] = mapped_column(ForeignKey('check_ins.id'), nullable=True)
+    # A message for a group space (spaces/{id}) instead of the employee's DM; employee_id is then who caused it.
+    space: Mapped[str] = mapped_column(String(120), default='')

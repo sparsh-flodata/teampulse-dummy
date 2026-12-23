@@ -12,4 +12,5 @@ class Notification(Base):
     message: Mapped[str] = mapped_column(Text)
     work_item_id: Mapped[int | None] = mapped_column(ForeignKey('work_items.id'), nullable=True)
     read: Mapped[bool] = mapped_column(Boolean, default=False)
+    link: Mapped[str] = mapped_column(String(200), default='')  # an app path to open, e.g. /settings#group-chat-recording
     created_at: Mapped[datetime] = mapped_column(DateTime, default=now)

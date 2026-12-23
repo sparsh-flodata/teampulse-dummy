@@ -15,3 +15,4 @@ from .talent import (Skill, EmployeeSkill, SkillSuggestion, EmployeeRecord, Cust
                      TalentRating, ProjectMatch, StaffingRequest)
 from .onboarding import (WorkspaceSetting, Invitation, ChecklistTemplate, ChecklistTemplateItem, Checklist, ChecklistItem,
                          OffboardingRecord)
+from .knowledge import ChatSpace, ChatUser, ChatSpaceMember, ChatMessage, KbEvent, KbLink, KbDigest, KbUsage
