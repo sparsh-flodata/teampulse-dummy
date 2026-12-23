@@ -43,7 +43,7 @@ HELP = ('Hi, I\'m TeamPulse. Tell me how your work is going in your own words, f
         '"the Atlas review is 60% done, 4 hours left". On weekdays I check in about work that needs your word.\n\n'
         '- `status`: your projects, tasks and team at a glance\n- `status of <project>`: one project in detail\n'
         '- Short names: `#190` for a task, `#ARI` for a project (its initials), as shown in `status`\n'
-        '- `brief`: your morning summary now (`brief off`, `brief at 9:00`)' + chr(10) +
+        '- `brief`: your morning summary now (`brief you` / `brief projects` / `brief people` picks its layout; `brief off`, `brief at 9:00`)' + chr(10) +
         '- `all projects`, `projects behind`, `who is working on #ari`, `what is left in atlas`' + chr(10) +
         '- `due today` / `due this week` / `deadlines this month` / `most overdue`' + chr(10) +
         '- `ping the atlas team` (optionally `: your message`), `ping everyone with overdue tasks`, `nudge Rohit`, `ping status`' + chr(10) +
@@ -502,8 +502,11 @@ async def _chat_turn(db, employee, text, channel, request_id=None, *, work_id=No
     command = None
     if not recipient_ids and not chat_attachments and not work_id and text:
         from backend.app.services import intent
-        routed = await tracing.span('intent_route', intent.route)(db, employee, text)
-        command = text if routed is intent.OFFLINE else routed.command
+        # The answer to a "which one?" question ("singh") completes the earlier message; it is not a new request for the router.
+        command = manager_chat.resolve_choice(employee.id, text)
+        if not command:
+            routed = await tracing.span('intent_route', intent.route)(db, employee, text)
+            command = text if routed is intent.OFFLINE else routed.command
     if command:
         answer = tracing.span('manager_chat', manager_chat.handle)(db, employee, command, confirming=newest_check_in(db, employee, ('Confirming',)) is not None)
         if answer:

@@ -18,6 +18,7 @@ from datetime import datetime, time, timedelta
 from sqlalchemy import select
 from backend.app.core.access import descendants
 from backend.app.models import ChatLink, Employee, Project, Reminder, UpdateRequest, WorkItem, now
+from backend.app.services import chat_style
 from backend.app.services.references import project_codes
 from backend.app.services.status_report import _bar, _date, _icon, _line, _project_named, _rows, _sort, counts
 from backend.app.services.work import audit, today, visible_projects, visible_work
@@ -79,8 +80,8 @@ def _button(label: str, op: str, filled=False, **params) -> dict:
 
 
 def _card(title: str, subtitle: str, sections: list[dict], fallback: str, card_id='tp') -> dict:
-    return {'fallbackText': fallback[:500], 'cardsV2': [{'cardId': card_id, 'card': {
-        'header': {'title': title, 'subtitle': subtitle}, 'sections': [s for s in sections if s]}}]}
+    """A card in the shared look (chat_style.py): titles and section headers lose their emoji there, and "overdue" reads "late"."""
+    return chat_style.card(card_id, title, subtitle, sections, fallback)
 
 
 def _section(header, widgets, keep=5) -> dict | None:
@@ -126,22 +127,7 @@ def project_rows(db, user, project_id):
 
 
 def _task_widget(ctx, r, owner=True, project=True) -> dict:
-    w = r['work']
-    top = ' · '.join(x for x in ((f'{ctx["project_name"](w.project_id)} #{ctx["project_code"](w.project_id)}' if project else ''),
-                                (ctx['person_name'](w.owner_id) if owner else '')) if x)
-    if r['done']:
-        bottom = '✅ Completed'
-    else:
-        bits = [f'Overdue {r["late"]}d' if r['late'] else w.status, f'{_bar(w.progress)} {w.progress}%']
-        if r['due']:
-            bits.append(f'📅 {_date(r["due"])}')
-        if w.remaining_hours:
-            bits.append(f'⏱️ {w.remaining_hours:g}h')
-        bottom = ' · '.join(bits)
-    widget = {'text': f'{_icon(r)} <b>{_esc(w.title)}</b> <font color="#80868b">#{w.id}</font>', 'bottomLabel': bottom, 'wrapText': True}
-    if top:
-        widget['topLabel'] = top
-    return {'decoratedText': widget}
+    return chat_style.task_row(ctx, r, owner, project)
 
 
 def _counts_line(c: dict) -> str:
@@ -207,13 +193,13 @@ def projects_overview(db, user, only_behind=False) -> dict:
     for project, items, c in summaries:
         code = ctx['project_code'](project.id)
         mark = '🔴' if c['late'] or c['blocked'] else '🟢' if c['open'] else '✅'
-        widget = {'text': f'{mark} <b>{_esc(project.name)}</b> <font color="#80868b">#{code}</font>', 'bottomLabel': _counts_line(c), 'wrapText': True}
-        if c['open'] and can_ping_groups(user):
-            widget['button'] = _button('Ping', 'ping_preview', kind='project', target=project.id)
-        widgets.append({'decoratedText': widget})
+        widgets.append(chat_style.row(f'<b>{_esc(project.name)}</b><br>{chat_style.counts_line(c)}',
+                                      button=_button('Ping', 'ping_preview', kind='project', target=project.id)
+                                      if c['open'] and can_ping_groups(user) else None))
         md.append(f'- {mark} `{project.name}` #{code} — {_counts_line(c)}')
     return {'reply': f'**{title}**\n' + '\n'.join(md),
-            'chat': _card(title, _today_label(), [_section(None, widgets, keep=8)], title)}
+            'chat': _card('Projects behind' if only_behind else 'Projects, most late first', _today_label(),
+                          [_section(None, widgets, keep=8)], title)}
 
 
 def compare_projects(db, user) -> dict:
@@ -236,23 +222,22 @@ def project_people(db, user, project) -> dict:
     if not by_owner:
         return _text(f'Nobody has tasks in `{project.name}` yet.')
     ordered = sorted(by_owner.items(), key=lambda kv: (-counts(kv[1])['late'], -counts(kv[1])['open'], ctx['person_name'](kv[0])))
-    widgets = [{'decoratedText': {'text': ('🔴 ' if counts(items)['late'] else '🟢 ' if counts(items)['open'] else '✅ ')
-                                  + f'<b>{_esc(ctx["person_name"](pid))}</b>', 'bottomLabel': _counts_line(counts(items)), 'wrapText': True}}
+    widgets = [chat_style.row(f'<b>{_esc(ctx["person_name"](pid))}</b><br>{chat_style.counts_line(counts(items))}', icon='person')
                for pid, items in ordered]
     title = f'👥 {project.name}'
     md = '\n'.join(f'- `{ctx["person_name"](pid)}` — {_counts_line(counts(items))}' for pid, items in ordered)
-    return {'reply': f'**{title}**\n{md}', 'chat': _card(title, f'#{ctx["project_code"](project.id)} · {_today_label()}',
+    return {'reply': f'**{title}**\n{md}', 'chat': _card(title, f'People, most late first · {_today_label()}',
                                                        [_section(None, widgets, keep=8), project_buttons(user, project, people=False)], title)}
 
 
 def project_buttons(user, project, people=True, overdue=True) -> dict | None:
-    """Buttons under a project card: Ping (managers/admins), Overdue only, People."""
+    """Buttons under a project card: Ping (managers/admins), Late only, People."""
     buttons = []
     if can_ping_groups(user):
-        buttons.append(_button(f'Ping {project.name[:20]}{"…" if len(project.name) > 20 else ""}', 'ping_preview', filled=True,
+        buttons.append(_button(f'Ping {project.name[:20]}{"…" if len(project.name) > 20 else ""}', 'ping_preview',
                                kind='project', target=project.id))
     if overdue:
-        buttons.append(_button('Overdue only', 'project_overdue', project_id=project.id))
+        buttons.append(_button('Late only', 'project_overdue', project_id=project.id))
     if people:
         buttons.append(_button('People', 'project_people', project_id=project.id))
     return {'widgets': [{'buttonList': {'buttons': buttons}}]} if buttons else None
@@ -371,7 +356,7 @@ def ping_targets(db, user, kind: str, target: str):
         title = f'{project.name} #{ctx["project_code"](project.id)}'
     elif kind == 'overdue':
         rows = [r for r in scoped_rows(db, user) if not r['done'] and r['late']]
-        title = 'overdue tasks'
+        title = 'late tasks'
     elif kind == 'due':
         day = today() + timedelta(days=1 if target == 'tomorrow' else 0)
         rows = [r for r in scoped_rows(db, user) if not r['done'] and r['due'] == day]
@@ -416,7 +401,7 @@ def ping_targets(db, user, kind: str, target: str):
 
 def _prompt(kind, title, note) -> str:
     base = {'project': f'Update on {title}: please share progress on your pending tasks there.',
-            'overdue': 'Some of your tasks are overdue: please share where they stand, and a new date if one is needed.',
+            'overdue': 'Some of your tasks are late: please share where they stand, and a new date if one is needed.',
             'due': f'You have {title}: are they on track?',
             'person': 'Please share an update on your work.',
             'task': f'Please share an update on {title}.'}[kind]
@@ -439,9 +424,9 @@ def ping_preview(db, user, kind: str, target: str, note: str = '') -> dict:
     for pid, items in sorted(targets.items(), key=lambda kv: (-counts(kv[1])['late'], ctx['person_name'](kv[0]))):
         c = counts(items)
         where = '' if pid in links else ' · inbox only (not on Google Chat yet)'
-        widgets.append({'decoratedText': {'text': ('🔴 ' if c['late'] else '🟡 ') + f'<b>{_esc(ctx["person_name"](pid))}</b>',
-                                          'bottomLabel': f'{c["open"]} pending' + (f' · 🔴 {c["late"]} overdue' if c['late'] else '') + where,
-                                          'wrapText': True}})
+        widgets.append(chat_style.row(f'<b>{_esc(ctx["person_name"](pid))}</b><br>'
+                                      + (chat_style.red(f'{c["late"]} late') + ' · ' if c['late'] else '') + f'{c["open"]} pending',
+                                      bottom=where.lstrip(' ·'), icon='person'))
         md.append(f'- `{ctx["person_name"](pid)}`: {c["open"]} pending' + (f', {c["late"]} overdue' if c['late'] else '') + where)
     prompt = _prompt(kind, title, note)
     sections = [{'widgets': [{'textParagraph': {'text': f'<i>{_esc(prompt)}</i>'}}]},
@@ -516,14 +501,38 @@ def ping_status(db, user) -> dict:
         md.append('**⏳ Waiting**\n' + '\n'.join(f'- `{ctx["person_name"](r.recipient_id)}`: asked {ago(r.created_at)}' for r in waiting))
     sections = []
     if replied:
-        sections.append(_section(f'✅ Replied ({len(replied)})', [{'decoratedText': {
-            'text': f'<b>{_esc(ctx["person_name"](r.recipient_id))}</b> · {ago(r.responded_at or r.created_at)}',
-            'bottomLabel': (r.response or '').strip()[:140], 'wrapText': True}} for r in replied]))
+        sections.append(_section(f'Replied ({len(replied)})', [chat_style.row(
+            f'<b>{_esc(ctx["person_name"](r.recipient_id))}</b><br>{_esc((r.response or "").strip()[:140])}',
+            bottom=f'replied {ago(r.responded_at or r.created_at)}') for r in replied]))
     if waiting:
-        sections.append(_section(f'⏳ Waiting ({len(waiting)})', [{'decoratedText': {
-            'text': f'<b>{_esc(ctx["person_name"](r.recipient_id))}</b>', 'bottomLabel': f'asked {ago(r.created_at)} · {r.prompt[:80]}',
-            'wrapText': True}} for r in waiting]))
+        sections.append(_section(f'Waiting ({len(waiting)})', [chat_style.row(
+            f'<b>{_esc(ctx["person_name"](r.recipient_id))}</b>', bottom=f'asked {ago(r.created_at)} · {r.prompt[:80]}') for r in waiting]))
     return {'reply': '\n\n'.join(md), 'chat': _card('📣 Your update requests', 'Last 3 days', sections, 'Ping status')}
+
+
+# A "which one?" question waits here for its answer: employee id -> (the message, the first name it used, the candidates' full
+# names, when it lapses). Without this the answer ("singh") arrived as a new, unrelated message and the assistant guessed.
+CHOICE_MINUTES = 10
+_asked: dict[int, tuple[str, str, list[str], datetime]] = {}
+
+
+def resolve_choice(employee_id: int, reply: str) -> str | None:
+    """The earlier message with the full name filled in, when `reply` answers a pending "which one?" question
+    ("singh", "Rohit Singh", "2"). None otherwise; any other message drops the question."""
+    pending = _asked.pop(employee_id, None)
+    reply = (reply or '').strip().strip('.!?').lower()
+    if not pending or pending[3] < now() or not reply or len(reply) > 60:
+        return None
+    command, first, names, _ = pending
+    words = set(reply.split())
+    picked = [n for n in names if words <= set(n.lower().split())]
+    if reply.isdigit() and 1 <= int(reply) <= len(names):
+        picked = [names[int(reply) - 1]]
+    if len(picked) != 1:
+        if picked:  # still unclear ("rohit"): keep waiting
+            _asked[employee_id] = pending
+        return None
+    return re.sub(r'(?<!\w)' + re.escape(first) + r'(?!\w)', lambda m: picked[0], command, count=1, flags=re.I)
 
 
 def _person_named(db, user, text):
@@ -537,7 +546,10 @@ def _person_named(db, user, text):
     if len(first) == 1:
         return first[0], None
     if len(first) > 1:
-        return None, 'Which one: ' + ', '.join(f'`{p.name}`' for p in first) + '? Use the full name.'
+        names = sorted(p.name for p in first)
+        said = next(n.split()[0].lower() for n in names if re.search(r'(?<!\w)' + re.escape(n.split()[0].lower()) + r'(?!\w)', low))
+        _asked[user.id] = (text, said, names, now() + timedelta(minutes=CHOICE_MINUTES))
+        return None, 'Which one: ' + ', '.join(f'`{n}`' for n in names) + '? Reply with the surname or the full name.'
     return None, None
 
 
@@ -642,6 +654,11 @@ def send_due_reminders(db) -> int:
 # ---- Brief settings ----------------------------------------------------------------------------------------
 
 def brief_setting(db, user, low) -> dict | None:
+    if (m := re.fullmatch(r'\s*brief (?:layout )?(you|projects|people)\s*', low)):
+        from backend.app.services.briefing import compose
+        user.brief_layout = m.group(1)  # the template the morning brief uses from now on
+        db.commit()
+        return compose(db, user)
     if re.fullmatch(r'\s*brief off\s*', low):
         user.brief_enabled = False
         db.commit()
@@ -712,9 +729,9 @@ def click(db, user, params: dict) -> tuple[dict, bool] | None:
         return (result['chat'] or {'text': result['reply']}), False
     if op == 'ping_send':
         line = ping_send(db, user, params.get('kind', ''), params.get('target', ''), params.get('note', ''))
-        return _card('📣 Update requests', _today_label(), [{'widgets': [{'textParagraph': {'text': _esc(line)}}]}], line, card_id='ping'), True
+        return _card('Update requests', _today_label(), [{'widgets': [{'textParagraph': {'text': _esc(chat_style.plain(line))}}]}], line, card_id='ping'), True
     if op == 'ping_cancel':
-        return _card('📣 Update requests', _today_label(), [{'widgets': [{'textParagraph': {'text': '✖️ Cancelled. Nobody was asked.'}}]}],
+        return _card('Update requests', _today_label(), [{'widgets': [{'textParagraph': {'text': 'Cancelled. Nobody was asked.'}}]}],
                      'Cancelled', card_id='ping'), True
     if op in ('project_overdue', 'project_people'):
         try:

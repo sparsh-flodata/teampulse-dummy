@@ -42,10 +42,12 @@ class Interpretation(BaseModel):
     proposal: Proposal | None = None
 
 def provider_configured():
-    return all(os.getenv(k, '') for k in ('AI_BASE_URL', 'AI_MODEL', 'AI_API_KEY'))
+    from backend.app.core import llm
+    return llm.configured()
 
 async def provider_interpret(message, context, history):
-    base, model, key = (os.getenv(k, '') for k in ('AI_BASE_URL', 'AI_MODEL', 'AI_API_KEY'))
+    from backend.app.core import llm
+    base, model, key = llm.settings()
     if not all((base, model, key)):
         return None
     system = ('You are TeamPulse, a transparent work coordination assistant. '
@@ -58,7 +60,7 @@ async def provider_interpret(message, context, history):
               + json.dumps(Interpretation.model_json_schema()) + '\nUse only IDs from the supplied context. '
               'Ask one concise clarification if an update is ambiguous. Never infer completion, capacity, dates, or dependencies from silence. '
               'Never create duplicate tasks. Propose updates to existing work. Never claim to have saved a proposal. '
-              'Only change the current user\'s own work. You may propose request_updates only for IDs in requestable_people, and never claim delivery before confirmation. Do not assign others, change priorities or automatically resolve dependencies. '
+              'Only change the current user\'s own work. You may propose request_updates only for IDs in requestable_people, and never claim delivery before confirmation. For already-sent requests, use `sent_update_requests` in Facts as the source of truth about whether an inbox update or Google Chat DM was sent, queued, or failed—even if earlier conversation messages say otherwise. Do not assign others, change priorities or automatically resolve dependencies. '
               'For revised dates, ask for a reason if missing. '
               'You cannot change anything yourself: a change happens only when the person confirms your proposal, so never say you '
               'updated, marked or saved something, and without a proposal do not promise to. Do not invent screens or features. '
@@ -244,8 +246,8 @@ def decide_proposal(db, user, action_id: int, approve: bool) -> dict:
         if json.loads(action.payload).get('kind') == 'request_updates':
             from backend.app.services.coordination import serialize_request
             delivered = [serialize_request(db, r, user) for r in result]
-            count = sum(r['status'] == 'Delivered' for r in delivered)
-            note = f'{count} update request(s) delivered to TeamPulse inboxes.' if count else 'Those people already have an open request from you.'
+            sent = [r for r in delivered if r['status'] == 'Delivered']
+            note = ('Asked ' + '; '.join(f'{r["recipient_name"]}: {r["delivery_detail"]}' for r in sent)) if sent else 'Those people already have an open request from you.'
             db.add(Conversation(employee_id=user.id, role='assistant', message=note))
     action.status = 'Approved' if approve else 'Rejected'
     audit(db, user, f'{action.status} an assistant proposal.')

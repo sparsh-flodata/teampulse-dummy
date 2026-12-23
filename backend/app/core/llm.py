@@ -10,7 +10,7 @@ from backend.app.core.tracing import annotate, traceable
 
 
 def settings() -> tuple[str, str, str]:
-    return tuple(os.getenv(k, '') for k in ('AI_BASE_URL', 'AI_MODEL', 'AI_API_KEY'))
+    return tuple(os.getenv(k, '').strip() for k in ('AI_BASE_URL', 'AI_MODEL', 'AI_API_KEY'))
 
 
 def configured() -> bool:

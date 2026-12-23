@@ -511,7 +511,8 @@ def deterministic_extract(db, employee, thread: Thread, text: str, focus: int | 
 # ---- LLM extraction --------------------------------------------------------------------------
 
 def _llm_settings():
-    return tuple(os.getenv(k, '') for k in ('AI_BASE_URL', 'AI_MODEL', 'AI_API_KEY'))
+    from backend.app.core import llm
+    return llm.settings()
 
 
 async def llm_extract(db, employee, thread: Thread, text: str, history: list[dict], focus: int | None) -> Extraction | None:

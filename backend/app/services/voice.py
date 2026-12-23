@@ -7,6 +7,7 @@ audio nor the transcript is logged.
 """
 import asyncio
 import os
+from urllib.parse import urlparse
 import httpx
 from backend.app.channels import google_chat
 
@@ -15,7 +16,12 @@ TIMEOUT = 25  # Google Chat waits about 30 seconds for the reply
 
 
 def model() -> str:
-    return os.getenv('TRANSCRIBE_MODEL', '').strip() or 'whisper-large-v3-turbo'
+    explicit = os.getenv('TRANSCRIBE_MODEL', '').strip()
+    if explicit:
+        return explicit
+    if urlparse(_base_url()).hostname == 'api.openai.com':
+        return 'whisper-1'
+    return 'whisper-large-v3-turbo'
 
 
 def voice_notes(attachments) -> list[dict]:

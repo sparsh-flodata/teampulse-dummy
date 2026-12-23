@@ -4,9 +4,12 @@ Google Chat calls POST /api/integrations/google-chat/events for every interactio
 Supports the classic Chat app event format and the Workspace add-on format.
 Private work is only discussed in direct messages, never in shared spaces.
 """
+import asyncio
 import hashlib
 import json
 import logging
+import os
+import time
 import jwt
 from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, Request
 from sqlalchemy import select
@@ -24,6 +27,11 @@ router = APIRouter()
 log = logging.getLogger('teampulse.google_chat')
 
 from backend.app.services.proactive import HELP
+
+# Google Chat discards webhook replies after 30 seconds. Post slow answers in the DM instead.
+REPLY_SECONDS = float(os.getenv('GOOGLE_CHAT_REPLY_SECONDS', '25'))
+STILL_WORKING = 'Still working on that. I’ll send the answer here in a moment.'
+_late_answers: set[asyncio.Task] = set()
 
 
 def _normalize(event: dict) -> tuple[str, dict, dict, dict, bool]:
@@ -51,7 +59,7 @@ def _reply(text: str | None, addon: bool) -> dict:
     if has_status(text):
         # Lists of work with statuses go in a card so the statuses can be colored; everything else stays plain text.
         message = {'fallbackText': to_plain(text)[:500],
-                   'cardsV2': [{'cardId': 'reply', 'card': {'sections': [{'widgets': [{'textParagraph': {'text': to_chat_html(text)}}]}]}}]}
+                   'cardsV2': [{'cardId': 'reply', 'card': {'sections': [{'widgets': [{'textParagraph': {'text': to_chat_html(text, calm=True)}}]}]}}]}
     else:
         message = {'text': to_google_chat(text)}
     if addon:
@@ -61,6 +69,7 @@ def _reply(text: str | None, addon: bool) -> dict:
 
 def _report_reply(sections: list[dict], addon: bool) -> dict:
     """A status report as a card: a section per heading, long sections collapse after the first two groups."""
+    from backend.app.services.chat_style import plain
     from backend.app.services.status_report import to_markdown
     from backend.app.services.work import today
     card_sections = []
@@ -72,14 +81,14 @@ def _report_reply(sections: list[dict], addon: bool) -> dict:
             if current and (not line.strip() or len(current) >= 6):  # chunks of 6 lines, so long lists collapse
                 groups.append(current)
                 current = []
-        widgets = [{'textParagraph': {'text': to_chat_html('\n'.join(g))}} for g in groups] or [{'textParagraph': {'text': '—'}}]
-        item = {'header': section['header'], 'widgets': widgets}
+        widgets = [{'textParagraph': {'text': to_chat_html('\n'.join(g), calm=True)}} for g in groups] or [{'textParagraph': {'text': 'Nothing here.'}}]
+        item = {'header': plain(section['header']), 'widgets': widgets}
         if len(widgets) > 2:
             item |= {'collapsible': True, 'uncollapsibleWidgetsCount': 2}
         card_sections.append(item)
     d = today()
     message = {'fallbackText': to_plain(to_markdown(sections))[:500], 'cardsV2': [{'cardId': 'status', 'card': {
-        'header': {'title': 'TeamPulse status', 'subtitle': f'{d.strftime("%a")} {d.day} {d.strftime("%b %Y")}'},
+        'header': {'title': 'TeamPulse status', 'subtitle': f'{d.strftime("%A")} {d.day} {d.strftime("%b")}'},
         'sections': card_sections}}]}
     if addon:
         return {'hostAppDataAction': {'chatDataAction': {'createMessageAction': {'message': message}}}}
@@ -237,6 +246,7 @@ def _flush_outbox():
 
 @router.post('/api/integrations/google-chat/events', include_in_schema=False)
 async def google_chat_events(request: Request, background: BackgroundTasks, db: Session = Depends(get_db)):
+    started = time.monotonic()
     background.add_task(_flush_outbox)
     if not google_chat.inbound_enabled():
         raise HTTPException(404, 'Google Chat is not configured.')
@@ -306,12 +316,60 @@ async def google_chat_events(request: Request, background: BackgroundTasks, db: 
             return _reply('I couldn\'t hear any words in that voice note. Please try again, or type it.', addon)
         text = f'{text}\n{heard}'.strip() if text else heard
 
+    answer = lambda session, person: _answer(session, person, text, request_id, attachments, message, addon, heard)
+    if not google_chat.outbound_enabled():
+        return await answer(db, employee)  # There is no channel for a late reply.
+    return await _within_deadline(db, employee.id, answer, addon, started)
+
+
+async def _within_deadline(db: Session, employee_id: int, answer, addon: bool, started: float) -> dict:
+    """Return before Google's deadline; deliver a completed slow response as a DM message."""
+    late = asyncio.Event()
+
+    async def run() -> dict:
+        with Session(bind=db.get_bind(), expire_on_commit=False) as session:
+            try:
+                response = await answer(session, session.get(Employee, employee_id))
+            except Exception:
+                if not late.is_set():
+                    raise
+                log.exception('Late Google Chat answer failed.')
+                session.rollback()
+                response = _reply('Sorry, I couldn’t finish answering that. Please send it again.', addon)
+            if late.is_set():
+                body = _message_of(response)
+                if body:
+                    google_chat.queue_card(session, employee_id, body)
+                    session.commit()
+                    await asyncio.to_thread(google_chat.process_outbox, session)
+            return response
+
+    db.commit()  # The worker owns a separate session for its transaction.
+    task = asyncio.create_task(run())
+    await asyncio.wait({task}, timeout=max(0.0, REPLY_SECONDS - (time.monotonic() - started)))
+    late.set()
+    if task.done():
+        return task.result()
+    _late_answers.add(task)
+    task.add_done_callback(_late_answers.discard)
+    log.warning('Google Chat answer for employee %s exceeded %.0fs; it will be posted when ready.', employee_id, REPLY_SECONDS)
+    return _reply(STILL_WORKING, addon)
+
+
+def _message_of(response: dict) -> dict:
+    """Extract the Chat message from either classic Chat or add-on event response formats."""
+    message = response.get('hostAppDataAction', {}).get('chatDataAction', {}).get('createMessageAction', {}).get('message', response)
+    return {key: value for key, value in message.items() if key != 'actionResponse'}
+
+
+async def _answer(db: Session, employee: Employee, text: str, request_id: str, attachments: list, message: dict,
+                  addon: bool, heard: str) -> dict:
+    # Commands, a pending yes/no, a reply to a check-in or manager request, else the assistant (plan 6).
     # Only a reply to the bot's message (Quote in reply, or a reply in its thread) answers a ping or a check-in.
     from backend.app.services.proactive import reply_target
     quoted = (message.get('quotedMessageMetadata') or {}).get('name') or ''
     thread = (message.get('thread') or {}).get('name') or '' if message.get('threadReply') else ''
     reply_to = reply_target(db, employee, quoted, thread)
-    # Commands, a pending yes/no, a reply to a check-in or manager request, else the assistant (plan 6).
     try:
         result = await handle_inbound(db, employee, text[:4000], 'google_chat', request_id,
                                       chat_attachments=attachments, chat_message=message.get('name') or '', reply_to=reply_to)
