@@ -86,6 +86,9 @@ def offboard(db, actor, employee_id, *, end_date, reason='', work_owner_id=None,
             validate_manager(db, report.id, target)
             report.manager_id = target
         moved.append(f'{len(reports)} direct report(s) → {new_manager.name}')
+        db.flush()
+        from backend.app.services.lifecycle import manager_changed
+        manager_changed(db, [r.id for r in reports])
     fallback = reports_manager_id or person.manager_id or work_owner_id
     for team in db.scalars(select(Team).where(Team.lead_id == person.id)):
         team.lead_id = fallback if fallback and perms.leads(db.get(Employee, fallback), db) else None

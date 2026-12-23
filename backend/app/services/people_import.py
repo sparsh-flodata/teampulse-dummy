@@ -214,7 +214,7 @@ def apply(db, actor, rows: list[dict], send_invites: bool) -> dict:
             teams[team.name.lower()] = team
             audit(db, actor, f'Created team “{team.name}” by import.')
     templates = {t.name.lower(): t for t in db.scalars(select(ChecklistTemplate).where(ChecklistTemplate.archived.is_(False)))}
-    invites, created, updated = [], 0, 0
+    invites, created, updated, new_managers = [], 0, 0, []
     for entry in entries:
         if entry['action'] != 'create':
             continue
@@ -240,7 +240,10 @@ def apply(db, actor, rows: list[dict], send_invites: bool) -> dict:
             updated += 1
         if entry['manager_email'] and (entry['action'] == 'create' or 'manager_email' in changes):
             person.manager_id = people[entry['manager_email']].id
+            if entry['action'] == 'update':
+                new_managers.append(person.id)
     db.flush()
+    lifecycle.manager_changed(db, new_managers)
     rejected = [e for e in entries if e['action'] == 'reject']
     audit(db, actor, f'Imported people: {created} added, {updated} updated, {len(rejected)} rows skipped.')
     db.info.pop('organization_people', None)

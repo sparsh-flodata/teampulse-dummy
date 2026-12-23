@@ -30,6 +30,18 @@ def set_status(db, employee_id, status, end_date=None) -> bool:
     return True
 
 
+def manager_changed(db, employee_ids) -> int:
+    """Open staffing requests follow a new manager (talent pool: staffing.sync_approvers). Call after a flush.
+    Does nothing until that module exists; returns how many people were synced."""
+    try:
+        from backend.app.services.talent.staffing import sync_approvers
+    except ImportError:
+        return 0
+    for employee_id in employee_ids:
+        sync_approvers(db, employee_id)
+    return len(employee_ids)
+
+
 def _hash(token: str) -> str:
     return hashlib.sha256(token.encode()).hexdigest()
 

@@ -468,3 +468,26 @@ def test_onboarding_items_of_a_leaver_go_to_their_manager(ctx):
         item = db.scalar(select(ChecklistItem))
         assert item.owner_id == NITISH  # Ananya's manager
         assert db.scalar(select(Checklist)).completed_at is None
+
+
+def test_staffing_requests_follow_a_new_manager(ctx, monkeypatch):
+    synced = []
+    staffing = types.ModuleType('backend.app.services.talent.staffing')
+    staffing.sync_approvers = lambda db, employee_id: synced.append(employee_id)
+    talent = types.ModuleType('backend.app.services.talent')
+    talent.staffing = staffing
+    monkeypatch.setitem(sys.modules, 'backend.app.services.talent', talent)
+    monkeypatch.setitem(sys.modules, 'backend.app.services.talent.staffing', staffing)
+    client, _ = ctx
+    login(client, 'nitish')
+    moved = client.post(f'/api/employees/{RAHUL}/offboard', json={'end_date': '2026-12-31', 'work_owner_id': ANANYA,
+                                                                   'reports_manager_id': NITISH})
+    assert moved.status_code == 200, moved.text
+    assert sorted(synced) == [PRIYA, KARAN]
+    synced.clear()
+    csv_text = 'name,email,manager_email\nArjun Mehta,arjun@teampulse.local,nitish@teampulse.local\nKaran Shah,karan@teampulse.local,ananya@teampulse.local\n'
+    with ctx[1]() as db:
+        db.get(Employee, ANANYA).role = 'manager'
+        db.commit()
+    applied = client.post('/api/people-import/apply', json=_file(csv_text)).json()
+    assert applied['updated'] == 1 and synced == [KARAN]  # Arjun already reports to Nitish
