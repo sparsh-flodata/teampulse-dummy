@@ -43,11 +43,13 @@ HELP = ('Hi, I\'m TeamPulse. Tell me how your work is going in your own words, f
         '"the Atlas review is 60% done, 4 hours left". On weekdays I check in about work that needs your word.\n\n'
         '- `status`: your projects, tasks and team at a glance\n- `status of <project>`: one project in detail\n'
         '- Short names: `#190` for a task, `#ARI` for a project (its initials), as shown in `status`\n'
-        '- `brief`: your morning summary now (`brief off`, `brief at 9:00`)' + chr(10) +
+        '- `brief`: your morning summary now (`brief you` / `brief projects` / `brief people` picks its layout; `brief off`, `brief at 9:00`)' + chr(10) +
         '- `all projects`, `projects behind`, `who is working on #ari`, `what is left in atlas`' + chr(10) +
         '- `due today` / `due this week` / `deadlines this month` / `most overdue`' + chr(10) +
         '- `ping the atlas team` (optionally `: your message`), `ping everyone with overdue tasks`, `nudge Rohit`, `ping status`' + chr(10) +
         '- `remind me tomorrow about #196`' + chr(10) +
+        '- `my skills`, `add skill Python 4 3 years`' + chr(10) +
+        '- Managers: `talent pool`, `rating of <person>`, `who is best at Python`, and `match project` with a PDF, a Word file or text' + chr(10) +
         '- `layout`: choose how status cards look' + chr(10) +
         '- `team status`: what your team is on\n- `overdue`: only what needs attention\n'
         '- `pause`: no check-ins until tomorrow\n- `resume`: check-ins back on\n- `undo`: reverse my last automatic update\n'
@@ -453,9 +455,11 @@ async def handle_inbound(db, employee, text, channel, request_id=None, *, work_i
     """Every message from a person, from Google Chat or the in-app chat, goes through here first.
     Returns {'reply': str (markdown subset), 'action': ...} in the same shape converse() returns.
     With LangSmith tracing on, each call is one `chat_turn` trace in the person's thread (core/tracing.py)."""
-    return await _chat_turn(db, employee, text, channel, request_id, work_id=work_id, recipient_ids=recipient_ids,
-                            chat_attachments=chat_attachments, chat_message=chat_message, reply_to=reply_to,
-                            langsmith_extra={'metadata': tracing.person(employee) | {'channel': channel}, 'tags': [channel]})
+    from backend.app.services.talent import chat as talent_chat
+    with talent_chat.tracing_for(text, chat_attachments):  # a pasted or attached project document is not traced
+        return await _chat_turn(db, employee, text, channel, request_id, work_id=work_id, recipient_ids=recipient_ids,
+                                chat_attachments=chat_attachments, chat_message=chat_message, reply_to=reply_to,
+                                langsmith_extra={'metadata': tracing.person(employee) | {'channel': channel}, 'tags': [channel]})
 
 
 def _turn_inputs(inputs: dict) -> dict:
@@ -501,12 +505,29 @@ async def _chat_turn(db, employee, text, channel, request_id=None, *, work_id=No
     # 1a/1b. Records answers: projects, deadlines, pings, the brief, reminders, status reports (no AI writes).
     #    With a model configured it decides what the message asks for (services/intent.py); a word like "status"
     #    alone no longer picks the answer. Without one, the keyword handlers read the message as before.
-    command = None
+    command, offline = None, False
+    from backend.app.services import intent
+    from backend.app.services.talent import chat as talent_chat
     if not recipient_ids and not chat_attachments and not work_id and text:
-        from backend.app.services import intent
-        routed = await tracing.span('intent_route', intent.route)(db, employee, text)
-        command = text if routed is intent.OFFLINE else routed.command
+        # The answer to a "which one?" question ("singh") completes the earlier message; it is not a new request for the router.
+        command = manager_chat.resolve_choice(employee.id, text) or talent_chat.exact(db, employee, text)
+        if not command:
+            routed = await tracing.span('intent_route', intent.route)(db, employee, talent_chat.for_router(text))
+            offline = routed is intent.OFFLINE
+            command = text if offline else routed.command
+    elif not recipient_ids and not work_id and talent_chat.may_match_file(db, employee, text, chat_attachments):
+        # "Find people for this project" sent with its document; any other words leave the file to the steps below.
+        command = talent_chat.exact(db, employee, text)
+        if not command:
+            routed = await tracing.span('intent_route', intent.route)(db, employee, talent_chat.for_router(text))
+            offline = routed is intent.OFFLINE
+            command = text if offline else routed.command
+        command = command if talent_chat.is_match(command) else None
     if command:
+        talent = await talent_chat.handle(db, employee, command, shown_text, chat_attachments, channel, offline)
+        if talent:  # the history keeps a neutral line; scores and project needs are only in the card
+            response = _finish(db, employee, talent['asked'] or shown, talent['note'], request_id, fingerprint, steps=('talent',))
+            return response | ({'chat_message': talent['chat']} if talent['chat'] else {})
         answer = tracing.span('manager_chat', manager_chat.handle)(db, employee, command, confirming=newest_check_in(db, employee, ('Confirming',)) is not None)
         if answer:
             response = _finish(db, employee, shown, answer['reply'], request_id, fingerprint, steps=('manager_chat',))

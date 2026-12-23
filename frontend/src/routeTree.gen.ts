@@ -18,12 +18,14 @@ import { Route as AppChatRouteImport } from './routes/_app/chat'
 import { Route as AppCommitmentsRouteImport } from './routes/_app/commitments'
 import { Route as AppDependenciesRouteImport } from './routes/_app/dependencies'
 import { Route as AppFilesRouteImport } from './routes/_app/files'
+import { Route as AppMatchRouteImport } from './routes/_app/match'
 import { Route as AppMeRouteImport } from './routes/_app/me'
 import { Route as AppMyWorkRouteImport } from './routes/_app/my-work'
 import { Route as AppOrganizationRouteImport } from './routes/_app/organization'
 import { Route as AppProjectsRouteImport } from './routes/_app/projects'
 import { Route as AppRoadmapRouteImport } from './routes/_app/roadmap'
 import { Route as AppSettingsRouteImport } from './routes/_app/settings'
+import { Route as AppTalentRouteImport } from './routes/_app/talent'
 import { Route as AppTeamRouteImport } from './routes/_app/team'
 import { Route as AppPeoplePersonIdRouteImport } from './routes/_app/people.$personId'
 import { Route as AppProjectsProjectIdRouteImport } from './routes/_app/projects_.$projectId'
@@ -72,6 +74,11 @@ const AppFilesRoute = AppFilesRouteImport.update({
   path: '/files',
   getParentRoute: () => AppRoute,
 } as any)
+const AppMatchRoute = AppMatchRouteImport.update({
+  id: '/match',
+  path: '/match',
+  getParentRoute: () => AppRoute,
+} as any)
 const AppMeRoute = AppMeRouteImport.update({
   id: '/me',
   path: '/me',
@@ -102,6 +109,11 @@ const AppSettingsRoute = AppSettingsRouteImport.update({
   path: '/settings',
   getParentRoute: () => AppRoute,
 } as any)
+const AppTalentRoute = AppTalentRouteImport.update({
+  id: '/talent',
+  path: '/talent',
+  getParentRoute: () => AppRoute,
+} as any)
 const AppTeamRoute = AppTeamRouteImport.update({
   id: '/team',
   path: '/team',
@@ -127,12 +139,14 @@ export interface FileRoutesByFullPath {
   '/commitments': typeof AppCommitmentsRoute
   '/dependencies': typeof AppDependenciesRoute
   '/files': typeof AppFilesRoute
+  '/match': typeof AppMatchRoute
   '/me': typeof AppMeRoute
   '/my-work': typeof AppMyWorkRoute
   '/organization': typeof AppOrganizationRoute
   '/projects': typeof AppProjectsRoute
   '/roadmap': typeof AppRoadmapRoute
   '/settings': typeof AppSettingsRoute
+  '/talent': typeof AppTalentRoute
   '/team': typeof AppTeamRoute
   '/people/$personId': typeof AppPeoplePersonIdRoute
   '/projects/$projectId': typeof AppProjectsProjectIdRoute
@@ -145,12 +159,14 @@ export interface FileRoutesByTo {
   '/commitments': typeof AppCommitmentsRoute
   '/dependencies': typeof AppDependenciesRoute
   '/files': typeof AppFilesRoute
+  '/match': typeof AppMatchRoute
   '/me': typeof AppMeRoute
   '/my-work': typeof AppMyWorkRoute
   '/organization': typeof AppOrganizationRoute
   '/projects': typeof AppProjectsRoute
   '/roadmap': typeof AppRoadmapRoute
   '/settings': typeof AppSettingsRoute
+  '/talent': typeof AppTalentRoute
   '/team': typeof AppTeamRoute
   '/': typeof AppIndexRoute
   '/people/$personId': typeof AppPeoplePersonIdRoute
@@ -166,12 +182,14 @@ export interface FileRoutesById {
   '/_app/commitments': typeof AppCommitmentsRoute
   '/_app/dependencies': typeof AppDependenciesRoute
   '/_app/files': typeof AppFilesRoute
+  '/_app/match': typeof AppMatchRoute
   '/_app/me': typeof AppMeRoute
   '/_app/my-work': typeof AppMyWorkRoute
   '/_app/organization': typeof AppOrganizationRoute
   '/_app/projects': typeof AppProjectsRoute
   '/_app/roadmap': typeof AppRoadmapRoute
   '/_app/settings': typeof AppSettingsRoute
+  '/_app/talent': typeof AppTalentRoute
   '/_app/team': typeof AppTeamRoute
   '/_app/': typeof AppIndexRoute
   '/_app/people/$personId': typeof AppPeoplePersonIdRoute
@@ -188,12 +206,14 @@ export interface FileRouteTypes {
     | '/commitments'
     | '/dependencies'
     | '/files'
+    | '/match'
     | '/me'
     | '/my-work'
     | '/organization'
     | '/projects'
     | '/roadmap'
     | '/settings'
+    | '/talent'
     | '/team'
     | '/people/$personId'
     | '/projects/$projectId'
@@ -206,12 +226,14 @@ export interface FileRouteTypes {
     | '/commitments'
     | '/dependencies'
     | '/files'
+    | '/match'
     | '/me'
     | '/my-work'
     | '/organization'
     | '/projects'
     | '/roadmap'
     | '/settings'
+    | '/talent'
     | '/team'
     | '/'
     | '/people/$personId'
@@ -226,12 +248,14 @@ export interface FileRouteTypes {
     | '/_app/commitments'
     | '/_app/dependencies'
     | '/_app/files'
+    | '/_app/match'
     | '/_app/me'
     | '/_app/my-work'
     | '/_app/organization'
     | '/_app/projects'
     | '/_app/roadmap'
     | '/_app/settings'
+    | '/_app/talent'
     | '/_app/team'
     | '/_app/'
     | '/_app/people/$personId'
@@ -308,6 +332,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AppFilesRouteImport
       parentRoute: typeof AppRoute
     }
+    '/_app/match': {
+      id: '/_app/match'
+      path: '/match'
+      fullPath: '/match'
+      preLoaderRoute: typeof AppMatchRouteImport
+      parentRoute: typeof AppRoute
+    }
     '/_app/me': {
       id: '/_app/me'
       path: '/me'
@@ -350,6 +381,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AppSettingsRouteImport
       parentRoute: typeof AppRoute
     }
+    '/_app/talent': {
+      id: '/_app/talent'
+      path: '/talent'
+      fullPath: '/talent'
+      preLoaderRoute: typeof AppTalentRouteImport
+      parentRoute: typeof AppRoute
+    }
     '/_app/team': {
       id: '/_app/team'
       path: '/team'
@@ -381,12 +419,14 @@ interface AppRouteChildren {
   AppCommitmentsRoute: typeof AppCommitmentsRoute
   AppDependenciesRoute: typeof AppDependenciesRoute
   AppFilesRoute: typeof AppFilesRoute
+  AppMatchRoute: typeof AppMatchRoute
   AppMeRoute: typeof AppMeRoute
   AppMyWorkRoute: typeof AppMyWorkRoute
   AppOrganizationRoute: typeof AppOrganizationRoute
   AppProjectsRoute: typeof AppProjectsRoute
   AppRoadmapRoute: typeof AppRoadmapRoute
   AppSettingsRoute: typeof AppSettingsRoute
+  AppTalentRoute: typeof AppTalentRoute
   AppTeamRoute: typeof AppTeamRoute
   AppIndexRoute: typeof AppIndexRoute
   AppPeoplePersonIdRoute: typeof AppPeoplePersonIdRoute
@@ -400,12 +440,14 @@ const AppRouteChildren: AppRouteChildren = {
   AppCommitmentsRoute: AppCommitmentsRoute,
   AppDependenciesRoute: AppDependenciesRoute,
   AppFilesRoute: AppFilesRoute,
+  AppMatchRoute: AppMatchRoute,
   AppMeRoute: AppMeRoute,
   AppMyWorkRoute: AppMyWorkRoute,
   AppOrganizationRoute: AppOrganizationRoute,
   AppProjectsRoute: AppProjectsRoute,
   AppRoadmapRoute: AppRoadmapRoute,
   AppSettingsRoute: AppSettingsRoute,
+  AppTalentRoute: AppTalentRoute,
   AppTeamRoute: AppTeamRoute,
   AppIndexRoute: AppIndexRoute,
   AppPeoplePersonIdRoute: AppPeoplePersonIdRoute,

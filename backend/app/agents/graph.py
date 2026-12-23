@@ -20,7 +20,7 @@ db and user travel in the run config, not in the state, so state stays plain dat
 """
 import logging
 import re
-from datetime import date
+from datetime import date, timedelta
 from backend.app.services.references import project_codes
 from typing import Any, TypedDict
 import httpx
@@ -30,7 +30,7 @@ from pydantic import ValidationError
 from sqlalchemy import select
 from backend.app.core.access import profile_ids
 from backend.app.core.permissions import leads
-from backend.app.models import Conversation, Employee, Project, WorkItem
+from backend.app.models import Conversation, Employee, OutboxMessage, Project, UpdateRequest, WorkItem, now
 from backend.app.services.coordination import allowed_recipients, coordination_intent, validate_recipients
 from backend.app.services.work import (
     business_day, get_work, participates_in_project, serialize_work, today, visible_projects, visible_work,
@@ -72,6 +72,33 @@ def _step(state, name):
 
 # ---- Nodes ------------------------------------------------------------------------
 
+def _sent_requests(db, user_id: int) -> list[dict]:
+    """Recent update requests sent by this user, with outbox DM delivery truth for the model."""
+    since = now() - timedelta(days=7)
+    reqs = list(db.scalars(select(UpdateRequest).where(
+        UpdateRequest.requester_id == user_id, UpdateRequest.created_at >= since,
+    ).order_by(UpdateRequest.id.desc()).limit(15)))
+    if not reqs:
+        return []
+    names = {p.id: p.name for p in db.scalars(select(Employee).where(Employee.id.in_({r.recipient_id for r in reqs})))}
+    outbox = {}
+    for msg in db.scalars(select(OutboxMessage).where(
+        OutboxMessage.update_request_id.in_([r.id for r in reqs]), OutboxMessage.channel == 'google_chat',
+    ).order_by(OutboxMessage.id)):
+        outbox[msg.update_request_id] = msg
+    items = []
+    for r in reqs:
+        msg = outbox.get(r.id)
+        ts = (msg.sent_at if msg and msg.sent_at else None) or r.delivered_at or r.created_at
+        items.append({
+            'id': r.id, 'recipient_id': r.recipient_id, 'recipient_name': names.get(r.recipient_id, 'Teammate'),
+            'kind': r.kind, 'channel': r.channel, 'status': r.status, 'delivery_detail': r.delivery_detail,
+            'google_chat_dm_status': msg.status if msg else 'not_queued',
+            'sent_at': ts.isoformat() + 'Z', 'responded': r.responded_at is not None,
+        })
+    return items
+
+
 def gather_context(state: AssistantState, config) -> AssistantState:
     db, user = _ctx(config)
     works = [w for w in visible_work(db, user) if w.owner_id == user.id]
@@ -85,6 +112,7 @@ def gather_context(state: AssistantState, config) -> AssistantState:
         'work': [serialize_work(db, w) for w in works],
         'projects': [{'id': p.id, 'name': p.name, 'code': '#' + project_codes(db).get(p.id, '')} for p in projects],
         'requestable_people': [{'id': p.id, 'name': p.name, 'title': p.title} for p in allowed_recipients(db, user)],
+        'sent_update_requests': _sent_requests(db, user.id),
         'me': {'id': user.id, 'name': user.name},
         'history': [{'role': r.role, 'content': r.message} for r in rows],
         'is_manager': leads(user),

@@ -39,6 +39,47 @@ export function summarizeHealth(works: Work[]): HealthSummary {
   };
 }
 
+/**
+ * A person's delivery pulse, for the My team grid. Missed deadlines win over
+ * everything else: one is light red, two or more strong red. Otherwise all
+ * done is green, any reported progress pale green, nothing started grey.
+ */
+export type PulseLevel =
+  "late-strong" | "late" | "waiting" | "moving" | "done" | "none";
+
+export const PULSE_ORDER: PulseLevel[] = [
+  "late-strong",
+  "late",
+  "waiting",
+  "moving",
+  "done",
+  "none",
+];
+
+export function personPulse(works: Work[], today: string) {
+  const open = works.filter((w) => w.status !== "Completed");
+  const missed = open.filter((w) => w.due_date && w.due_date < today).length;
+  const tracked = open.filter((w) => w.progress > 0).length;
+  const level: PulseLevel = !works.length
+    ? "none"
+    : missed >= 2
+      ? "late-strong"
+      : missed === 1
+        ? "late"
+        : !open.length
+          ? "done"
+          : tracked
+            ? "moving"
+            : "waiting";
+  return {
+    level,
+    open: open.length,
+    completed: works.length - open.length,
+    missed,
+    tracked,
+  };
+}
+
 export function isProjectParticipant(
   person: Pick<DirectoryPerson, "id" | "team_id" | "active">,
   project?: Project,

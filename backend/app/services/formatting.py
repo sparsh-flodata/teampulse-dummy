@@ -88,16 +88,25 @@ def has_status(md: str) -> bool:
     return any(pattern.search(l) for l in lines for pattern, _ in STATUS_COLORS)
 
 
-def to_chat_html(md: str) -> str:
-    """The markdown subset as Google Chat card HTML, with status words colored."""
+LATE_ONLY = ((re.compile(r'(\bLate(?= by \d)|(?<=\d )late\b)'), RED),)  # "Late by 3 days", "2 late": never a word inside a task title
+
+
+def to_chat_html(md: str, calm: bool = False) -> str:
+    """The markdown subset as Google Chat card HTML, with status words colored.
+    calm is the card look of chat_style.py: no emoji or progress blocks, "late" for "overdue", red only on late,
+    names in bold instead of blue."""
     import html
-    text = html.escape(mark_times(sanitize(md)), quote=False)
-    for pattern, color in STATUS_COLORS:
-        text = pattern.sub(lambda m: f'<font color="{color}"><b>{m.group(1)}</b></font>', text)
+    if calm:
+        from backend.app.services.chat_style import plain
+        text = html.escape(plain(sanitize(md)), quote=False)
+    else:
+        text = html.escape(mark_times(sanitize(md)), quote=False)
+    for pattern, color in (LATE_ONLY if calm else STATUS_COLORS):
+        text = pattern.sub(lambda m: f'<font color="{color}">{m.group(1)}</font>' if calm else f'<font color="{color}"><b>{m.group(1)}</b></font>', text)
     text = LINK_ANY.sub(lambda m: f'<a href="{m.group(2)}">{m.group(1)}</a>', text)
     text = BOLD.sub(r'<b>\1</b>', text)
     text = ITALIC.sub(r'<i>\1</i>', text)
-    text = CODE.sub(r'<font color="#1a73e8"><b>\1</b></font>', text)  # names; cards have no code style
+    text = CODE.sub(r'<b>\1</b>' if calm else r'<font color="#1a73e8"><b>\1</b></font>', text)  # names; cards have no code style
     text = re.sub(r'^(\s*)- ', r'\1• ', text, flags=re.M)
     return text.replace('\n', '<br>')[:MAX_CHARS * 2]
 

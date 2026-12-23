@@ -64,6 +64,7 @@ def test_linking_needs_a_registered_company_email_and_a_dm(chat):
 
 def test_update_request_goes_out_in_chat_and_a_quote_reply_answers_it(chat):
     c, sessions, sent = chat
+    post(c, event('ADDED_TO_SPACE', 'nitish@teampulse.local'))
     post(c, event('ADDED_TO_SPACE', 'rahul@teampulse.local'))
     login(c)
     request = c.post('/api/update-requests', json={'recipient_ids': [2], 'channel': 'google_chat'}).json()[0]
@@ -81,6 +82,9 @@ def test_update_request_goes_out_in_chat_and_a_quote_reply_answers_it(chat):
     answer = post(c, event('MESSAGE', 'rahul@teampulse.local', 'About 70% done, the review is tomorrow.', name='spaces/rahul/messages/9',
                            quote=bot_message))
     assert answer.json()['text'].startswith('Thanks. I sent your update to')
+    with sessions() as db:
+        assert google_chat.process_outbox(db) == 1
+    assert any(space == 'spaces/nitish' and 'replied to your update request' in text for space, text in sent)
     # Google retries the same message: it counts once.
     assert post(c, event('MESSAGE', 'rahul@teampulse.local', 'About 70% done, the review is tomorrow.', name='spaces/rahul/messages/9',
                          quote=bot_message)).json() == answer.json()
@@ -90,6 +94,34 @@ def test_update_request_goes_out_in_chat_and_a_quote_reply_answers_it(chat):
     # With nothing pending, a message goes to the assistant.
     reply = post(c, event('MESSAGE', 'rahul@teampulse.local', 'What is on my plate?', name='spaces/rahul/messages/10')).json()['text']
     assert reply and 'Thanks. I sent' not in reply
+
+
+def test_slow_chat_reply_is_posted_after_webhook_deadline(chat, monkeypatch):
+    import anyio
+    import backend.app.api.routes.integrations as integrations
+    c, _, sent = chat
+    post(c, event('ADDED_TO_SPACE', 'rahul@teampulse.local'))
+
+    async def slow(db, employee, text, *args, **kwargs):
+        await anyio.sleep(0.5)
+        return {'reply': 'Thanks. I sent your update to Mira.'}
+
+    monkeypatch.setattr(integrations, 'handle_inbound', slow)
+    monkeypatch.setattr(integrations, 'REPLY_SECONDS', 0.1)
+    with anyio.from_thread.start_blocking_portal() as portal:
+        c.portal = portal
+        try:
+            response = post(c, event('MESSAGE', 'rahul@teampulse.local', 'The review is done.', name='spaces/rahul/messages/20')).json()
+            assert response['text'] == integrations.STILL_WORKING
+            for _ in range(50):
+                if sent:
+                    break
+                time.sleep(0.05)
+        finally:
+            c.portal = None
+
+    assert sent and sent[0][0] == 'spaces/rahul'
+    assert 'Thanks. I sent your update to Mira.' in sent[0][1]
 
 
 def test_failed_sends_retry_then_stop(chat, monkeypatch):
@@ -131,11 +163,13 @@ def test_workflow_nudges_also_reach_connected_people(chat):
     c, sessions, _ = chat
     post(c, event('ADDED_TO_SPACE', 'rahul@teampulse.local'))
     with sessions() as db:
+        notify(db, 2, 'assigned:1:1', 'Ship the report was assigned to you.')
+        notify(db, 3, 'assigned:2:1', 'Not connected, so in-app only.')
+        # due / overdue / dependency / escalation stay in-app: the morning brief covers them in Chat (106e703).
         notify(db, 2, 'overdue:1:1', 'Ship the report is past its expected completion.')
-        notify(db, 3, 'overdue:2:1', 'Not connected, so in-app only.')
         db.commit()
         queued = list(db.scalars(select(OutboxMessage)))
-        assert [m.employee_id for m in queued] == [2] and queued[0].text.startswith('Ship the report')
+        assert [m.employee_id for m in queued] == [2] and queued[0].text.startswith('Ship the report was assigned')
 
 
 def test_public_host_exposes_only_the_chat_endpoint(chat, monkeypatch):

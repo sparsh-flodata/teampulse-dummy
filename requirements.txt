@@ -80,6 +80,8 @@ langsmith==0.14.17
     # via
     #   langchain-core
     #   teampulse
+lxml==6.2.1
+    # via python-docx
 opentelemetry-api==1.45.2
     # via fastapi
 orjson==3.13.0
@@ -107,6 +109,10 @@ pydantic==2.14.2
 pydantic-core==2.50.2
     # via pydantic
 pyjwt==2.15.1
+    # via teampulse
+pypdf==6.21.4
+    # via teampulse
+python-docx==1.2.0
     # via teampulse
 python-dotenv==1.2.4
     # via teampulse
@@ -142,6 +148,7 @@ typing-extensions==4.16.0
     #   psycopg
     #   pydantic
     #   pydantic-core
+    #   python-docx
     #   sqlalchemy
     #   starlette
     #   typing-inspection

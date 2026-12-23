@@ -10,6 +10,8 @@ export type View =
   | "Projects"
   | "Dependencies"
   | "Team & capacity"
+  | "Talent pool"
+  | "Match people"
   | "Activity"
   | "Files & links"
   | "Roadmap"
@@ -28,6 +30,8 @@ export const viewPaths = {
   Projects: "/projects",
   Dependencies: "/dependencies",
   "Team & capacity": "/capacity",
+  "Talent pool": "/talent",
+  "Match people": "/match",
   Activity: "/activity",
   "Files & links": "/files",
   Roadmap: "/roadmap",
@@ -143,6 +147,12 @@ export function useWorkspaceNavigation() {
         to: "/projects/$projectId",
         params: { projectId },
       });
+    },
+    /** The talent pool with one person open. */
+    openTalent: async (personId: number) => {
+      await leavePage();
+      window.scrollTo({ top: 0, behavior: "instant" });
+      return navigate({ to: "/talent", search: { person: personId } });
     },
     openWork: (workId: number) => patchSearch({ work: workId }),
     closeWork: () => patchSearch({ work: undefined }),

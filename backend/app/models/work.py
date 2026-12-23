@@ -1,6 +1,6 @@
 from datetime import datetime, date
-from sqlalchemy import String, Text, Integer, Float, Boolean, ForeignKey, Date, DateTime, UniqueConstraint
-from sqlalchemy.orm import Mapped, mapped_column
+from sqlalchemy import inspect, String, Text, Integer, Float, Boolean, ForeignKey, Date, DateTime, UniqueConstraint
+from sqlalchemy.orm import Mapped, mapped_column, validates
 from backend.app.db.session import Base
 from .base import now
 
@@ -29,6 +29,23 @@ class WorkItem(Base):
     confirmed_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
     completed_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
     created_at: Mapped[datetime] = mapped_column(DateTime, default=now)
+    owner_since: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)  # when it last changed hands; None: owned from the start, or not known
+
+    ready_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)  # when it was handed in for verification
+
+    @validates('status')
+    def _stamp_ready(self, _, status):
+        if status == 'Awaiting Verification':
+            self.ready_at = self.ready_at or now()
+        elif status != 'Completed':
+            self.ready_at = None
+        return status
+
+    @validates('owner_id')
+    def _stamp_handover(self, _, owner_id):
+        if inspect(self).persistent and owner_id != self.owner_id:
+            self.owner_since = now()
+        return owner_id
 
 class Commitment(Base):
     __tablename__ = 'commitments'
@@ -58,6 +75,12 @@ class Dependency(Base):
     status: Mapped[str] = mapped_column(String(30), default='Requested')
     previous_work_status: Mapped[str] = mapped_column(String(30), default='In Progress')
     created_at: Mapped[datetime] = mapped_column(DateTime, default=now)
+    resolved_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)  # None on rows resolved before this was recorded
+
+    @validates('status')
+    def _stamp_resolution(self, _, status):
+        self.resolved_at = (self.resolved_at or now()) if status in ('Verified', 'Cancelled') else None
+        return status
 
 class AuditEvent(Base):
     __tablename__ = 'audit_events'

@@ -98,3 +98,18 @@ def test_a_chat_turn_is_one_trace_in_the_persons_thread(ctx, monkeypatch):
     assert {r['name'] for r in rec.recorded.values()} >= {'gather_context', 'route', 'model', 'validate', 'policy'}
     dumped = json.dumps(rec.recorded, default=str)
     assert KEY not in dumped and 'Session object' not in dumped
+
+
+def test_openai_voice_model_default_and_llm_settings_strip(monkeypatch):
+    from backend.app.services import voice
+    monkeypatch.setenv('AI_BASE_URL', ' https://api.openai.com/v1 ')
+    monkeypatch.setenv('AI_MODEL', ' gpt-4o-mini ')
+    monkeypatch.setenv('AI_API_KEY', ' sk-test ')
+    monkeypatch.delenv('TRANSCRIBE_BASE_URL', raising=False)
+    monkeypatch.delenv('TRANSCRIBE_MODEL', raising=False)
+    assert llm.settings() == ('https://api.openai.com/v1', 'gpt-4o-mini', 'sk-test')
+    assert voice.model() == 'whisper-1'
+    monkeypatch.setenv('AI_BASE_URL', 'https://api.groq.com/openai/v1')
+    assert voice.model() == 'whisper-large-v3-turbo'
+    monkeypatch.setenv('TRANSCRIBE_MODEL', 'gpt-4o-mini-transcribe')
+    assert voice.model() == 'gpt-4o-mini-transcribe'

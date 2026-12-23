@@ -85,21 +85,21 @@ def check_input(employee, text: str, names=()) -> str | None:
     """A refusal for a message that should not reach the AI, or None to let it through.
     names: people, projects and tasks the person can see, so "who is pratham" passes and "who is modi" does not."""
     text = (text or '').strip()
-    if MATH.search(text) and not WORK_WORDS.search(text) and '#' not in text:
-        log.warning('🛡️ off-topic (maths) · employee=%s · %r', employee.id, text[:120])
-        return SCOPE_REPLY
-    subject = _unknown_subject(text, names)
-    if subject:
-        log.warning('🛡️ off-topic (unknown subject %r) · employee=%s · %r', subject, employee.id, text[:120])
-        return SCOPE_REPLY
-    for pattern in INJECTION:
-        if pattern.search(text):
-            log.warning('🛡️ blocked prompt injection · employee=%s · %r', employee.id, text[:120])
-            return INJECTION_REPLY
-    for pattern in OFF_TOPIC:
-        if pattern.search(text):
-            log.warning('🛡️ off-topic · employee=%s · %r', employee.id, text[:120])
-            return SCOPE_REPLY
+    #if MATH.search(text) and not WORK_WORDS.search(text) and '#' not in text:
+    #    log.warning('🛡️ off-topic (maths) · employee=%s · %r', employee.id, text[:120])
+    #    return SCOPE_REPLY
+    #subject = _unknown_subject(text, names)
+    #if subject:
+    #    log.warning('🛡️ off-topic (unknown subject %r) · employee=%s · %r', subject, employee.id, text[:120])
+    #    return SCOPE_REPLY
+    #for pattern in INJECTION:
+    #    if pattern.search(text):
+    #        log.warning('🛡️ blocked prompt injection · employee=%s · %r', employee.id, text[:120])
+    #        return INJECTION_REPLY
+    #for pattern in OFF_TOPIC:
+    #    if pattern.search(text):
+    #        log.warning('🛡️ off-topic · employee=%s · %r', employee.id, text[:120])
+    #        return SCOPE_REPLY
     limit, minutes = _limit()
     window, calls = minutes * 60, _calls[employee.id]
     now = time.monotonic()

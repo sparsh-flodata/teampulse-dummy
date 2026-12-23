@@ -1,33 +1,37 @@
 """Google Chat layouts for status reports. Pick one in chat with `layout <name>`; `layout` lists them.
 
+    summary   the default: what needs attention as task rows, then one row per project and per person
     classic   the original card: text lines per section
     people    scoreboard: one row per person with counts and an Open button that drills into their tasks
     rows      one card row per task: project · owner on top, task name, progress · date · hours below
-    triage    grouped by urgency: overdue, blocked / at risk, due soon; on-track people as one line
-    table     aligned monospace table of people (or projects), plus the most overdue tasks
+    triage    grouped by urgency: late, blocked / at risk, due soon; on-track people as one line
+    table     aligned monospace table of people (or projects), plus the latest tasks
 
 All of them are built from records (status_report.structured): no AI, no tokens.
+The cards share one look (chat_style.py): red only on late counts, "late" not "overdue", no emoji or progress blocks.
 The choice is kept per person in memory (resets when the server restarts); STATUS_LAYOUT sets the default.
 """
-import html
 import os
 from datetime import timedelta
-from backend.app.services.status_report import _bar, _date, _icon, counts
+from backend.app.services import chat_style
+from backend.app.services.chat_style import esc as _esc, red
+from backend.app.services.status_report import counts
 from backend.app.services.work import today
 
 LAYOUTS = {
+    'summary': 'what needs attention, then one row per project and per person (the default)',
     'classic': 'the original card, text lines per section',
     'people': 'one row per person with counts; tap Open to see their tasks',
     'rows': 'one tidy row per task (project · owner, name, progress · date · hours)',
-    'triage': 'grouped by urgency: overdue, blocked / at risk, due soon',
-    'table': 'an aligned table of people or projects, plus the most overdue tasks',
+    'triage': 'grouped by urgency: late, blocked / at risk, due soon',
+    'table': 'an aligned table of people or projects, plus the latest tasks',
 }
 _chosen: dict[int, str] = {}
 ROW_LIMIT = 25
 
 
 def current(employee_id: int) -> str:
-    return _chosen.get(employee_id) or (os.getenv('STATUS_LAYOUT', '').strip().lower() if os.getenv('STATUS_LAYOUT', '').strip().lower() in LAYOUTS else 'classic')
+    return _chosen.get(employee_id) or (os.getenv('STATUS_LAYOUT', '').strip().lower() if os.getenv('STATUS_LAYOUT', '').strip().lower() in LAYOUTS else 'summary')
 
 
 def command(employee_id: int, cmd: str) -> str | None:
@@ -45,46 +49,21 @@ def command(employee_id: int, cmd: str) -> str | None:
 
 # ---- Pieces ----------------------------------------------------------------------------------------
 
-def _esc(text) -> str:
-    return html.escape(str(text), quote=False)
-
-
 def _counts_line(c: dict) -> str:
-    bits = [f'{_bar(c["pct"])} {c["pct"]}%']
+    """{late} late · {blocked} blocked · {risk} at risk · {percent}% done; parts that are zero are left out."""
+    bits = []
     if c['late']:
-        bits.append(f'🔴 {c["late"]} overdue')
+        bits.append(red(f'{c["late"]} late'))
     if c['blocked']:
-        bits.append(f'⛔ {c["blocked"]} blocked')
+        bits.append(f'{c["blocked"]} blocked')
     if c['risk']:
-        bits.append(f'🟠 {c["risk"]} at risk')
-    bits.append(f'🟡 {c["open"]} open')
-    if c['done']:
-        bits.append(f'✅ {c["done"]} done')
-    return ' · '.join(bits)
-
-
-def _task_details(r) -> str:
-    w = r['work']
-    if r['done']:
-        return '✅ Completed'
-    state = f'Overdue {r["late"]}d' if r['late'] else w.status
-    bits = [state, f'{_bar(w.progress)} {w.progress}%']
-    if r['due']:
-        bits.append(f'📅 {_date(r["due"])}')
-    if w.remaining_hours:
-        bits.append(f'⏱️ {w.remaining_hours:g}h')
+        bits.append(f'{c["risk"]} at risk')
+    bits.append(f'{c["pct"]}% done')
     return ' · '.join(bits)
 
 
 def _task_row(data, r, owner=True, project=True) -> dict:
-    w = r['work']
-    top = ' · '.join(x for x in ((f'{data["project_name"](w.project_id)} #{data["project_code"](w.project_id)}' if project else ''),
-                                (data['person_name'](w.owner_id) if owner else '')) if x)
-    widget = {'text': f'{_icon(r)} <b>{_esc(w.title)}</b> <font color="#80868b">#{w.id}</font>',
-              'bottomLabel': _task_details(r), 'wrapText': True}
-    if top:
-        widget['topLabel'] = top
-    return {'decoratedText': widget}
+    return chat_style.task_row(data, r, owner, project)
 
 
 def _section(header, widgets, keep=4) -> dict:
@@ -99,10 +78,10 @@ def _open_button(person_id: int, endpoint: str | None) -> dict:
                                                    'parameters': [{'key': 'op', 'value': 'person'}, {'key': 'person_id', 'value': str(person_id)}]}}}
 
 
-def _card(title: str, sections: list[dict], fallback: str) -> dict:
+def _card(title: str, sections: list[dict], fallback: str, about: str = '') -> dict:
     d = today()
-    return {'fallbackText': fallback[:500], 'cardsV2': [{'cardId': 'status', 'card': {
-        'header': {'title': title, 'subtitle': f'{d.strftime("%a")} {d.day} {d.strftime("%b %Y")}'}, 'sections': sections}}]}
+    return chat_style.card('status', title, ' · '.join(x for x in (f'{d.strftime("%A")} {d.day} {d.strftime("%b")}', about) if x),
+                           sections, fallback)
 
 
 def _urgent(rows):
@@ -117,6 +96,47 @@ def _all_rows(data):
 
 # ---- Layouts ---------------------------------------------------------------------------------------
 
+def summary(data, endpoint=None) -> dict:
+    """The default status card, in the look of the morning brief: task rows for what needs attention (most late first),
+    then one short row per project and per person. Lists fold after three rows."""
+    if data['kind'] == 'person':
+        return rows(data, endpoint)
+    kind, all_rows = data['kind'], _all_rows(data)
+    c = counts(all_rows)
+    about = (f'{c["late"]} of {chat_style.plural(c["open"], "open task")} {"is" if c["open"] == 1 else "are"} late' if c['late']
+             else f'{chat_style.plural(c["open"], "open task")}, none late')
+    urgent = sorted(_urgent(all_rows), key=lambda r: (-r['late'], not r['blocked']))
+    more = f'and {len(urgent) - ROW_LIMIT} more' if len(urgent) > ROW_LIMIT else ''
+    widgets = [_task_row(data, r, owner=kind != 'personal' or bool(data.get('people')), project=kind != 'project') for r in urgent[:ROW_LIMIT]]
+    sections = [chat_style.section('Needs attention', widgets + ([chat_style.note(more)] if more else []), keep=3,
+                                   empty='Nothing is late, blocked or at risk.')]
+    if kind == 'personal':
+        by_project = {}
+        for r in data['mine']:
+            by_project.setdefault(r['work'].project_id, []).append(r)
+        mine = sorted(((data['project_name'](pid), counts(items)) for pid, items in by_project.items()), key=lambda x: (-x[1]['late'], -x[1]['blocked'], x[0]))
+        sections.append(chat_style.section('Your projects, most late first',
+                                           [chat_style.row(f'<b>{_esc(name)}</b><br>{_counts_line(pc)}') for name, pc in mine if pc['open']],
+                                           keep=3, empty='You have no open tasks.'))
+    if kind == 'project':
+        rest = [r for r in all_rows if not r['done'] and r not in urgent]
+        sections.append(chat_style.section('Other open tasks', [_task_row(data, r, project=False) for r in rest[:ROW_LIMIT]], keep=3))
+    if kind != 'attention':
+        team = []
+        for pid, items in data['people']:
+            pc = counts(items)
+            if not pc['open']:
+                continue
+            worst = next((r for r in items if not r['done']), None)
+            team.append(chat_style.row(f'<b>{_esc(data["person_name"](pid))}</b><br>{_counts_line(pc)}',
+                                       bottom=f'Next: {worst["work"].title[:60]}' if worst else '', icon='person',
+                                       button=_open_button(pid, endpoint) if pid else None))
+        header = 'People, most late first' if kind == 'project' else 'Your team, most late first'
+        sections.append(chat_style.section(header, team[:ROW_LIMIT], keep=3,
+                                           empty='Nobody reports to you in TeamPulse.' if kind == 'team' else ''))
+    return _card(data['title'], sections, f'{data["title"]}: {about}', about)
+
+
 def people(data, endpoint=None) -> dict:
     sections = []
     if data['kind'] == 'person':
@@ -126,20 +146,18 @@ def people(data, endpoint=None) -> dict:
         sections.append({'widgets': [{'textParagraph': {'text': _counts_line(c)}}]})
     elif data['kind'] != 'team' and data['mine']:
         mine = [r for r in data['mine'] if not r['done']]
-        sections.append(_section('🙋 You', [_task_row(data, r, owner=False) for r in mine[:ROW_LIMIT]], keep=3))
+        sections.append(_section('You', [_task_row(data, r, owner=False) for r in mine[:ROW_LIMIT]], keep=3))
     widgets = []
     for pid, items in data['people']:
         c = counts(items)
         worst = next((r for r in items if not r['done']), None)
-        widgets.append({'decoratedText': {
-            'text': ('🔴 ' if c['late'] or c['blocked'] else '🟢 ' if c['open'] else '✅ ') + f'<b>{_esc(data["person_name"](pid))}</b>',
-            'bottomLabel': _counts_line(c), 'wrapText': True,
-            **({'topLabel': f'Next: {worst["work"].title[:60]}'} if worst else {}),
-            'button': _open_button(pid, endpoint)}})
+        widgets.append(chat_style.row(f'<b>{_esc(data["person_name"](pid))}</b><br>{_counts_line(c)}',
+                                      bottom=f'Next: {worst["work"].title[:60]}' if worst else '', icon='person',
+                                      button=_open_button(pid, endpoint)))
     if widgets:
-        sections.append(_section('👥 People', widgets, keep=8))
+        sections.append(_section('People, most late first', widgets, keep=8))
     elif data['kind'] == 'team':
-        sections.append(_section('👥 People', [{'textParagraph': {'text': 'Nobody reports to you in TeamPulse.'}}]))
+        sections.append(_section('People', [{'textParagraph': {'text': 'Nobody reports to you in TeamPulse.'}}]))
     return _card(data['title'], sections, f'{data["title"]}: {len(widgets)} people')
 
 
@@ -150,20 +168,20 @@ def rows(data, endpoint=None) -> dict:
         sections.append({'widgets': [{'textParagraph': {'text': _counts_line(counts(all_rows))}}]})
         urgent = _urgent(all_rows)
         if urgent:
-            sections.append(_section('⚠️ Needs attention', [_task_row(data, r, owner=data['kind'] == 'project') for r in urgent[:ROW_LIMIT]]))
+            sections.append(_section('Needs attention', [_task_row(data, r, owner=data['kind'] == 'project') for r in urgent[:ROW_LIMIT]]))
         rest = [r for r in all_rows if not r['done'] and r not in urgent]
         if rest:
-            sections.append(_section('🟡 Open', [_task_row(data, r, owner=data['kind'] == 'project') for r in rest[:ROW_LIMIT]]))
+            sections.append(_section('Open', [_task_row(data, r, owner=data['kind'] == 'project') for r in rest[:ROW_LIMIT]]))
         done = [r for r in all_rows if r['done']]
         if done:
-            sections.append(_section(f'✅ Done ({len(done)})', [_task_row(data, r, owner=data['kind'] == 'project') for r in done[:10]], keep=0))
+            sections.append(_section(f'Done ({len(done)})', [_task_row(data, r, owner=data['kind'] == 'project') for r in done[:10]], keep=0))
         return _card(data['title'], sections, data['title'])
     if data['kind'] != 'team':
         mine = [r for r in data['mine'] if not r['done']]
         if data['kind'] == 'attention':
             mine = _urgent(mine)
         if mine:
-            sections.append(_section('🙋 You', [_task_row(data, r, owner=False) for r in mine[:ROW_LIMIT]]))
+            sections.append(_section('You', [_task_row(data, r, owner=False) for r in mine[:ROW_LIMIT]]))
     for pid, items in data['people']:
         open_items = [r for r in items if not r['done']]
         if data['kind'] == 'attention':
@@ -171,9 +189,12 @@ def rows(data, endpoint=None) -> dict:
         if not open_items:
             continue
         name = data['person_name'](pid)
-        sections.append(_section(f'{name} — {_counts_line(counts(items))}', [_task_row(data, r, owner=False) for r in open_items[:10]], keep=2))
+        c = counts(items)  # section headers are plain text: no red here
+        about = ' · '.join(x for x in (f'{c["late"]} late' if c['late'] else '', f'{c["blocked"]} blocked' if c['blocked'] else '',
+                                       f'{c["pct"]}% done') if x)
+        sections.append(_section(f'{name} · {about}', [_task_row(data, r, owner=False) for r in open_items[:10]], keep=2))
     if not sections:
-        sections.append({'widgets': [{'textParagraph': {'text': '✅ Nothing open.'}}]})
+        sections.append({'widgets': [{'textParagraph': {'text': 'Nothing open.'}}]})
     return _card(data['title'], sections[:20], data['title'])
 
 
@@ -186,19 +207,19 @@ def triage(data, endpoint=None) -> dict:
     owner = data['kind'] != 'person'
     sections = [{'widgets': [{'textParagraph': {'text': _counts_line(counts(all_rows))}}]}]
     if late:
-        sections.append(_section(f'🔴 Overdue ({len(late)})', [_task_row(data, r, owner=owner) for r in late[:ROW_LIMIT]]))
+        sections.append(_section(f'Late ({len(late)})', [_task_row(data, r, owner=owner) for r in late[:ROW_LIMIT]]))
     if stuck:
-        sections.append(_section(f'🟠 Blocked or at risk ({len(stuck)})', [_task_row(data, r, owner=owner) for r in stuck[:ROW_LIMIT]]))
+        sections.append(_section(f'Blocked or at risk ({len(stuck)})', [_task_row(data, r, owner=owner) for r in stuck[:ROW_LIMIT]]))
     if due_soon:
-        sections.append(_section(f'📅 Due in 3 days ({len(due_soon)})', [_task_row(data, r, owner=owner) for r in due_soon[:ROW_LIMIT]]))
+        sections.append(_section(f'Due in 3 days ({len(due_soon)})', [_task_row(data, r, owner=owner) for r in due_soon[:ROW_LIMIT]]))
     if data.get('people'):
         fine = [data['person_name'](pid) for pid, items in data['people']
                 if not any(not r['done'] and (r['late'] or r['blocked'] or r['risk']) for r in items)]
         if fine:
-            sections.append(_section('🟢 On track', [{'textParagraph': {'text': ', '.join(f'<b>{_esc(n)}</b>' for n in fine)}}]))
+            sections.append(_section('On track', [{'textParagraph': {'text': ', '.join(f'<b>{_esc(n)}</b>' for n in fine)}}]))
     if len(sections) == 1:
-        sections.append({'widgets': [{'textParagraph': {'text': '✅ Nothing overdue, blocked or due soon.'}}]})
-    return _card(data['title'], sections, f'{data["title"]}: {len(late)} overdue')
+        sections.append({'widgets': [{'textParagraph': {'text': 'Nothing late, blocked or due soon.'}}]})
+    return _card(data['title'], sections, f'{data["title"]}: {len(late)} late')
 
 
 def table(data, endpoint=None) -> dict:
@@ -220,9 +241,9 @@ def table(data, endpoint=None) -> dict:
     worst = sorted((r for r in _all_rows(data) if not r['done'] and r['late']), key=lambda r: -r['late'])[:5]
     text = f'*{data["title"]}*\n```\n' + '\n'.join(lines) + '\n```'
     if worst:
-        text += '\n*Most overdue*\n' + '\n'.join(
-            f'🔴 `{r["work"].title[:50]}` #{r["work"].id} · {data["person_name"](r["work"].owner_id)} · {r["late"]}d late' for r in worst)
+        text += '\n*Latest*\n' + '\n'.join(
+            f'`{r["work"].title[:50]}` #{r["work"].id} · {data["person_name"](r["work"].owner_id)} · {chat_style.days_late(r["late"])}' for r in worst)
     return {'text': text}
 
 
-RENDER = {'people': people, 'rows': rows, 'triage': triage, 'table': table}
+RENDER = {'summary': summary, 'people': people, 'rows': rows, 'triage': triage, 'table': table}

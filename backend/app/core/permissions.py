@@ -25,6 +25,9 @@ CATALOGUE = {
     'employees': ('Employee accounts', ('view', 'create', 'edit', 'delete', 'approve'), False),
     'onboarding': ('Onboarding checklists', ('view', 'create', 'edit', 'delete', 'approve'), False),
     'reports': ('Reports & dashboards', ('view',), False),
+    'skills': ('Skills', ('view', 'edit', 'approve'), False),
+    'ratings': ('Employee ratings', ('view',), False),  # reaching yourself needs `own` or `everyone` (talent/ratings.py)
+    'matching': ('Project matching', ('create',), True),
     'org': ('Teams & org chart', ('view', 'create', 'edit', 'delete'), True),
     'audit': ('Audit log', ('view',), True),
     'settings': ('Settings & integrations', ('view', 'edit'), True),
@@ -46,11 +49,14 @@ DEFAULT_ROLES = {
     'manager': {'name': 'Manager', 'description': 'Leads a reporting line: sees and manages the work of everyone below them.',
                 'permissions': _all('reports', 'tasks', 'dependencies')
                 | _all('reports', 'profiles', 'hr_fields', 'reports', 'onboarding', actions=('view',))
-                | {('profiles', 'edit'): 'own', ('onboarding', 'approve'): 'reports',
+                | _all('reports', 'skills', actions=('view', 'approve')) | _all('reports', 'ratings')
+                | {('skills', 'edit'): 'own', ('matching', 'create'): 'everyone',
+                   ('profiles', 'edit'): 'own', ('onboarding', 'approve'): 'reports',
                    ('projects', 'view'): 'reports', ('projects', 'create'): 'team', ('projects', 'edit'): 'team',
                    ('employees', 'view'): 'everyone', ('employees', 'create'): 'team', ('org', 'view'): 'everyone'}},
     'employee': {'name': 'Employee', 'is_default': True, 'description': 'Plans and reports their own work.',
                  'permissions': _all('own', 'tasks', 'dependencies', actions=('view', 'create', 'edit'))
+                 | _all('own', 'skills', actions=('view', 'edit'))
                  | {('projects', 'view'): 'own', ('profiles', 'view'): 'own', ('profiles', 'edit'): 'own',
                     ('hr_fields', 'view'): 'own', ('onboarding', 'view'): 'own', ('reports', 'view'): 'own',
                     ('employees', 'view'): 'everyone', ('org', 'view'): 'everyone'}},

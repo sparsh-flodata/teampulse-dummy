@@ -7,6 +7,7 @@ from backend.app.schemas import DependencyCreate, WorkCreate, WorkPatch, Assignm
 from backend.app.services.dependencies import create_dependency
 from backend.app.core.security import current_user
 from backend.app.services.work import get_work, create_work, patch_work, serialize_work, assign_work
+from backend.app.services.talent import staffing
 
 router = APIRouter()
 
@@ -16,7 +17,7 @@ def new_work(body: WorkCreate, user: Employee = Depends(current_user), db: Sessi
     for dependency in body.dependencies:
         create_dependency(db, user, DependencyCreate(work_item_id=work.id, **dependency.model_dump()), creating=True)
     db.commit()
-    return serialize_work(db, work, user)
+    return serialize_work(db, work, user) | {'staffing_request': staffing.work_notice(db, work, body.owner_id)}
 
 @router.patch('/api/work/{work_id}')
 def update_work(work_id: int, body: WorkPatch, user: Employee = Depends(current_user), db: Session = Depends(get_db)):
@@ -41,4 +42,4 @@ def knock_work(work_id: int, user: Employee = Depends(current_user), db: Session
 def assign(work_id: int, body: Assignment, user: Employee = Depends(current_user), db: Session = Depends(get_db)):
     work = assign_work(db, user, get_work(db, user, work_id), body.employee_id)
     db.commit()
-    return serialize_work(db, work, user)
+    return serialize_work(db, work, user) | {'staffing_request': staffing.work_notice(db, work, body.employee_id)}

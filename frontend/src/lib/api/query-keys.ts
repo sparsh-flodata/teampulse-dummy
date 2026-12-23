@@ -15,4 +15,10 @@ export const queryKeys = {
   teamRoadmaps: ["roadmaps", "team"] as const,
   attachments: (filters: Record<string, unknown>) =>
     ["attachments", filters] as const,
+  skills: ["skills"] as const,
+  personSkills: (personId: number) => ["people", personId, "skills"] as const,
+  talent: ["talent"] as const,
+  personTalent: (personId: number) => ["people", personId, "talent"] as const,
+  personRecord: (personId: number) => ["people", personId, "record"] as const,
+  customFields: ["custom-fields"] as const,
 };

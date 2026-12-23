@@ -27,13 +27,19 @@ def test_project_overview_has_people_work_stats_and_activity(ctx):
     assert c.get('/api/projects/1').status_code == 404
 
 
-def test_managers_assign_anyone_and_reassign_with_notice(ctx):
+def test_managers_assign_anyone_with_approval_and_reassign_with_notice(ctx):
     c, sessions = ctx
     login(c, 'rahul')
-    # Sara is outside Rahul's reporting line and outside the project's department.
+    # Sara is outside Rahul's reporting line and outside the project's department: her own manager approves first.
     assigned = c.post('/api/work/9/assign', json={'employee_id': 7})
     assert assigned.status_code == 200, assigned.text
-    assert assigned.json()['owner_id'] == 7 and not assigned.json()['commitment_confirmed']
+    assert assigned.json()['owner_id'] is None and assigned.json()['staffing_request']['status'] == 'Pending'
+    with sessions() as db:
+        assert not db.get(ProjectMember, (3, 7))
+    login(c)
+    assert c.post(f'/api/staffing-requests/{assigned.json()["staffing_request"]["id"]}/decide', json={'approve': True}).status_code == 200
+    owned = next(w for w in c.get('/api/state').json()['work'] if w['id'] == 9)
+    assert owned['owner_id'] == 7 and not owned['commitment_confirmed']
     with sessions() as db:
         assert db.get(ProjectMember, (3, 7))
     assert notices(sessions, 7, 'assigned:9:')
@@ -45,8 +51,9 @@ def test_managers_assign_anyone_and_reassign_with_notice(ctx):
     login(c, 'rahul')
     assert c.post('/api/work/9/assign', json={'employee_id': 6}).json()['owner_id'] == 6
     assert notices(sessions, 7, 'handover:9:') and notices(sessions, 6, 'assigned:9:')
-    # A manager can also create work for anyone in the organization.
-    assert c.post('/api/work', json=work_body(owner=7, project_id=1, title='Cross-team review')).status_code == 201
+    # A manager can also create work for anyone in the organization; it stays unassigned until that approval.
+    created = c.post('/api/work', json=work_body(owner=7, project_id=1, title='Cross-team review'))
+    assert created.status_code == 201 and created.json()['owner_id'] is None and created.json()['staffing_request']['status'] == 'Pending'
     # Completed work stays with its owner.
     assert c.post('/api/work/11/assign', json={'employee_id': 3}).status_code == 409
 
@@ -117,3 +124,20 @@ def test_managers_ask_anyone_but_employees_stay_on_the_project(ctx):
     assert ok.status_code == 201, ok.text
     with sessions() as db:
         assert db.get(ProjectMember, (1, 7))
+
+
+def test_people_added_to_a_project_are_told_in_google_chat(ctx, monkeypatch):
+    from backend.app.channels import google_chat
+    from backend.app.models import ChatLink, Employee, OutboxMessage
+    c, sessions = ctx
+    monkeypatch.setattr(google_chat, 'outbound_enabled', lambda: True)
+    with sessions() as db:
+        db.add_all([ChatLink(employee_id=pid, google_user=f'users/{pid}', space=f'spaces/{pid}') for pid in (1, 2, 3)])  # 4 never used the bot
+        db.commit()
+    login(c)
+    made = c.post('/api/projects', json={'name': 'Told in Chat', 'description': '', 'team_id': 1, 'member_ids': [2, 4]})
+    assert made.status_code == 201, made.text
+    assert c.post(f'/api/projects/{made.json()["id"]}/members', json={'employee_id': 3}).status_code == 201
+    with sessions() as db:
+        told = {m.employee_id: m.text for m in db.query(OutboxMessage)}
+        assert set(told) == {2, 3} and all('added you to the project "Told in Chat"' in t for t in told.values())  # not the creator

@@ -11,5 +11,7 @@ from .proactive import CheckIn
 from .attachments import Attachment
 from .reminders import Reminder
 from .access import Role, RolePermission, PermissionOverride
+from .talent import (Skill, EmployeeSkill, SkillSuggestion, EmployeeRecord, CustomField, CustomFieldValue,
+                     TalentRating, ProjectMatch, StaffingRequest)
 from .onboarding import (WorkspaceSetting, Invitation, ChecklistTemplate, ChecklistTemplateItem, Checklist, ChecklistItem,
                          OffboardingRecord)

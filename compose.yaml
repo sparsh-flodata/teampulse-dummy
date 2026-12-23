@@ -43,6 +43,7 @@ services:
       # LangSmith tracing of the chatbot (backend/app/core/tracing.py). Off unless LANGSMITH_TRACING=true.
       LANGSMITH_TRACING: ${LANGSMITH_TRACING:-false}
       LANGSMITH_API_KEY: ${LANGSMITH_API_KEY:-}
+      LANGSMITH_WORKSPACE_ID: 974f4c01-c32e-4389-baa6-eaedb266bfae
       LANGSMITH_PROJECT: ${LANGSMITH_PROJECT:-teampulse}
       LANGSMITH_ENDPOINT: ${LANGSMITH_ENDPOINT:-https://api.smith.langchain.com}
       LANGSMITH_HIDE_INPUTS: ${LANGSMITH_HIDE_INPUTS:-false}

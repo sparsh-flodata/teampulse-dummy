@@ -86,7 +86,7 @@ def project_detail(db, user, project_id: int) -> dict:
         'activity': [{'id': e.id, 'actor_id': e.actor_id, 'work_item_id': e.work_item_id, 'message': e.message,
                       'created_at': e.created_at.isoformat() + 'Z'} for e in events],
         'permissions': {
-            # Managers and administrators assign or reassign to anyone in the organization.
+            # Managers and administrators assign or reassign; people outside a manager's line need their own manager's approval.
             'can_assign': manager(user),
             # Every project member can take an unassigned commitment and create their own.
             'is_member': member,
@@ -106,9 +106,19 @@ def can_manage_members(db, user, project) -> bool:
     return perms.everyone(user, 'projects', 'edit', db) or (perms.beyond_own(user, 'projects', 'edit', db) and participates_in_project(db, user, project))
 
 
+def tell_added(db, actor, person, project):
+    """In the app, and in Google Chat for people who use the bot."""
+    from backend.app.models import now
+    from backend.app.services.work import notify
+    if person.id != actor.id:
+        notify(db, person.id, f'project-added:{project.id}:{person.id}:{now():%Y%m%d%H%M%S%f}',
+               f'{actor.name} added you to the project "{project.name}".')
+
+
 def add_project_member(db, actor, person, project):
-    from backend.app.models import ProjectMember, now
-    from backend.app.services.work import audit, notify
+    """Add someone at once. Callers go through talent/staffing.add_or_request, which first asks their manager when needed."""
+    from backend.app.models import ProjectMember
+    from backend.app.services.work import audit
     if not person or not person.active:
         raise HTTPException(422, 'Choose an active teammate.')
     if db.get(ProjectMember, (project.id, person.id)):
@@ -116,9 +126,7 @@ def add_project_member(db, actor, person, project):
     db.add(ProjectMember(project_id=project.id, employee_id=person.id))
     db.flush()
     audit(db, actor, f'Added {person.name} to the project "{project.name}".')
-    if person.id != actor.id:
-        notify(db, person.id, f'project-added:{project.id}:{person.id}:{now():%Y%m%d%H%M%S%f}',
-               f'{actor.name} added you to the project "{project.name}".')
+    tell_added(db, actor, person, project)
 
 
 def remove_project_member(db, actor, person, project):

@@ -1,0 +1,334 @@
+/* My team › Pulse view: one circle per person, tinted by delivery pulse,
+   with a hover card charting their tasks. */
+:root {
+  --pulse-done: oklch(56% 0.13 150);
+  --pulse-moving: oklch(85% 0.075 150);
+  --pulse-waiting: oklch(91% 0.008 55);
+  --pulse-late: oklch(87% 0.07 22);
+  --pulse-late-strong: oklch(55% 0.18 27);
+  /* Task bars sit on a white surface, so the light states step darker. */
+  --task-done: var(--pulse-done);
+  --task-moving: oklch(75% 0.1 150);
+  --task-waiting: oklch(82% 0.012 55);
+  --task-late: oklch(58% 0.18 27);
+}
+
+.team-toolbar-controls {
+  display: flex;
+  align-items: center;
+  gap: var(--space-10);
+  flex-wrap: wrap;
+}
+
+.team-pulse-count {
+  font-size: var(--text-9);
+  font-weight: var(--weight-semibold);
+  background: var(--color-paper-2);
+  border-radius: var(--radius-pill);
+  padding: 2px 8px;
+  margin-left: var(--space-5);
+}
+.team-pulse .panel-heading .muted {
+  font-size: var(--text-9);
+}
+
+.team-pulse-legend {
+  list-style: none;
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-6);
+  padding: 0 19px 14px;
+  margin: 0;
+}
+.team-pulse-legend li {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-6);
+  font-size: var(--text-9);
+  color: var(--color-ink-2);
+  border: 1px solid var(--color-rule);
+  border-radius: var(--radius-pill);
+  padding: 4px 10px 4px 6px;
+}
+.team-pulse-legend strong {
+  font-weight: var(--weight-bold);
+}
+.pulse-swatch {
+  width: 12px;
+  height: 12px;
+  border-radius: var(--radius-round);
+}
+
+.team-pulse-grid {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  padding: 4px 19px 22px;
+}
+.pulse-dot {
+  width: 46px;
+  height: 46px;
+  border-radius: var(--radius-round);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  font-size: var(--text-10);
+  font-weight: var(--weight-bold);
+  letter-spacing: -0.2px;
+  box-shadow:
+    0 0 0 2px var(--color-surface),
+    0 1px 3px oklch(30% 0.01 40 / 0.18);
+  transition:
+    transform 0.12s ease,
+    box-shadow 0.12s ease;
+}
+.pulse-dot:hover,
+.pulse-dot:focus-visible {
+  transform: scale(1.08);
+  box-shadow:
+    0 0 0 2px var(--color-surface),
+    0 0 0 4px var(--color-rule-2);
+  outline: none;
+}
+.pulse-dot:focus-visible {
+  box-shadow:
+    0 0 0 2px var(--color-surface),
+    0 0 0 4px var(--color-focus);
+}
+
+/* Pulse fills: dots, legend swatches, the hover card's level pill */
+.pulse-done {
+  background: var(--pulse-done);
+  color: oklch(99% 0.003 150);
+}
+.pulse-moving {
+  background: var(--pulse-moving);
+  color: var(--color-done-ink);
+}
+.pulse-waiting {
+  background: var(--pulse-waiting);
+  color: var(--color-wait-ink);
+}
+.pulse-late {
+  background: var(--pulse-late);
+  color: var(--color-late-ink);
+}
+.pulse-late-strong {
+  background: var(--pulse-late-strong);
+  color: oklch(99% 0.003 27);
+}
+.pulse-none {
+  background: transparent;
+  color: var(--color-muted);
+  border: 1.5px dashed var(--color-rule-2);
+}
+.pulse-dot.pulse-none {
+  box-shadow: none;
+}
+
+/* Hover card */
+.pulse-card {
+  position: fixed;
+  z-index: 1000;
+  pointer-events: none;
+  background: var(--color-surface);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-10);
+  box-shadow: var(--shadow-popover);
+  padding: 14px 15px 12px;
+  overflow: hidden;
+  overflow-wrap: anywhere;
+  animation: pulse-card-in 0.12s ease-out;
+}
+@keyframes pulse-card-in {
+  from {
+    opacity: 0;
+    transform: translateY(3px);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .pulse-card {
+    animation: none;
+  }
+  .pulse-dot {
+    transition: none;
+  }
+}
+.pulse-card-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  gap: var(--space-10);
+}
+.pulse-card-head > div {
+  min-width: 0;
+}
+.pulse-card-head strong {
+  display: block;
+  font-size: var(--text-12);
+  color: var(--color-ink);
+}
+.pulse-card-head span:not(.pulse-card-level) {
+  font-size: var(--text-9);
+  color: var(--color-muted);
+}
+.pulse-card-level {
+  flex-shrink: 0;
+  font-size: var(--text-8);
+  font-weight: var(--weight-bold);
+  border-radius: var(--radius-pill);
+  padding: 3px 9px;
+}
+.pulse-card-empty {
+  font-size: var(--text-9);
+  color: var(--color-muted);
+  margin-top: 10px;
+}
+.pulse-card-total {
+  display: flex;
+  align-items: baseline;
+  gap: var(--space-6);
+  margin-top: 12px;
+}
+.pulse-card-total strong {
+  font: 600 22px var(--font-heading);
+  color: var(--color-ink);
+}
+.pulse-card-total span {
+  font-size: var(--text-9);
+  color: var(--color-muted);
+}
+
+/* Stacked bar of task states, with a 2px surface gap between segments */
+.pulse-stack {
+  display: flex;
+  gap: 2px;
+  height: 10px;
+  margin-top: 8px;
+}
+.pulse-stack i {
+  flex-basis: 0;
+  min-width: 6px;
+  border-radius: 2px;
+}
+.pulse-stack i:first-child {
+  border-radius: 4px 2px 2px 4px;
+}
+.pulse-stack i:last-child {
+  border-radius: 2px 4px 4px 2px;
+}
+.pulse-stack i:only-child {
+  border-radius: 4px;
+}
+.pulse-stack-legend {
+  list-style: none;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 12px;
+  margin: 8px 0 0;
+  padding: 0;
+}
+.pulse-stack-legend li {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  font-size: var(--text-8);
+  color: var(--color-ink-2);
+}
+.pulse-stack-legend i {
+  width: 8px;
+  height: 8px;
+  border-radius: 2px;
+}
+.task-done {
+  background: var(--task-done);
+}
+.task-moving {
+  background: var(--task-moving);
+}
+.task-waiting {
+  background: var(--task-waiting);
+}
+.task-late {
+  background: var(--task-late);
+}
+
+/* One bar per task: completion, plus the deadline in words */
+.pulse-tasks {
+  list-style: none;
+  margin: 12px 0 0;
+  padding: 10px 0 0;
+  border-top: 1px solid var(--color-rule);
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 9px;
+}
+.pulse-tasks li {
+  min-width: 0;
+}
+.pulse-task-line {
+  display: flex;
+  justify-content: space-between;
+  gap: var(--space-8);
+  font-size: var(--text-9);
+}
+.pulse-task-title {
+  flex: 1;
+  min-width: 0;
+  color: var(--color-ink-2);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.pulse-task-due {
+  flex-shrink: 0;
+  font-weight: var(--weight-semibold);
+  color: var(--color-muted);
+}
+.pulse-task-due.due-late {
+  color: var(--color-late-ink);
+}
+.pulse-task-due.due-done {
+  color: var(--color-done-ink);
+}
+.pulse-task-bar {
+  display: flex;
+  align-items: center;
+  gap: var(--space-8);
+  margin-top: 4px;
+}
+.pulse-track {
+  flex: 1;
+  height: 6px;
+  border-radius: 3px;
+  background: var(--color-paper-2);
+  overflow: hidden;
+}
+.pulse-track i {
+  display: block;
+  height: 100%;
+  border-radius: 3px;
+}
+.pulse-task-pct {
+  width: 32px;
+  text-align: right;
+  font-size: var(--text-8);
+  font-variant-numeric: tabular-nums;
+  color: var(--color-muted);
+}
+.pulse-card-more {
+  font-size: var(--text-8);
+  color: var(--color-muted);
+  margin-top: 10px;
+}
+
+@media (max-width: 640px) {
+  .team-pulse .panel-heading .muted {
+    display: none;
+  }
+  .team-pulse-grid,
+  .team-pulse-legend {
+    padding-left: 16px;
+    padding-right: 16px;
+  }
+}

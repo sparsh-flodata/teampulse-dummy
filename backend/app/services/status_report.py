@@ -20,7 +20,10 @@ from backend.app.services.work import latest_commitment, today, visible_projects
 ASK = re.compile(r'\b(status|statuses|progress report|overview|brief|summary|recap|snapshot|update me|where (are|do) (we|i) stand|how (is|are) .+ going|'
                  r'my projects|my tasks|my work|my team|team status|overdue|late|behind|at risk)\b', re.I)
 NOT_A_QUESTION = re.compile(r'\d+\s*%|\b\d+(\.\d+)?\s*(h|hrs?|hours?)\b|\b(done|finished|completed|mark|set|change|move|update (the|my) )', re.I)
-TEAM_ONLY = re.compile(r'\b(my team|team status|team\'?s|subordinates|reports|reportees|direct reports)\b', re.I)
+# Only what was asked for: "status team" / "team status" / "how is the team" is the team alone; "my status" / "my tasks" is the
+# person alone; plain "status" is both.
+TEAM_ONLY = re.compile(r'\b(team|team\'?s|subordinates|reports|reportees|direct reports)\b', re.I)
+MINE_ONLY = re.compile(r'\bmy (own )?(status|tasks?|work|projects?)\b', re.I)
 ATTENTION_ONLY = re.compile(r'\b(overdue|late|behind|at risk)\b', re.I)
 TEAM_LIMIT, TASK_LIMIT = 12, 8
 
@@ -155,6 +158,10 @@ def personal(db, user, text: str = '') -> list[dict]:
     mine = _rows(db, [w for w in visible if w.owner_id == user.id])
     team = _rows(db, [w for w in visible if w.owner_id in team_ids])
     team_only, attention_only = bool(TEAM_ONLY.search(text)), bool(ATTENTION_ONLY.search(text))
+    if team_only:
+        mine = []
+    elif MINE_ONLY.search(text):
+        team, team_ids = [], set()
 
     sections = []
     attention = _attention(mine + team, names, projects)
@@ -217,12 +224,38 @@ def project(db, user, project_id: int, name: str) -> list[dict]:
     return sections
 
 
+def _person_asked(db, user, text):
+    """(person, question): a colleague the message names ("rohit status", "status of Rohit Singh"), or the question to
+    ask back when a first name fits several people. The report is then about that person alone."""
+    from backend.app.services.manager_chat import _person_named
+    return _person_named(db, user, text)
+
+
+def person(db, user, who) -> list[dict]:
+    """One colleague's status, from the work the reader can already see."""
+    rows = _rows(db, [w for w in visible_work(db, user) if w.owner_id == who.id])
+    if not rows:
+        return [{'header': who.name, 'lines': [f'No tasks of `{who.name}` in your view.']}]
+    projects = _labels(db, user)
+    sections = [{'header': who.name, 'lines': [_summary(rows)]}]
+    urgent = _attention(rows, {}, projects)
+    if urgent:
+        sections.append({'header': '⚠️ Needs attention', 'lines': urgent})
+    sections.append({'header': '📁 Projects', 'lines': _by_project(rows, projects) or ['No open tasks.']})
+    return sections
+
+
 def report(db, user, text: str) -> list[dict] | None:
     """The report the message asks for, or None when it is not a status question."""
     if not wants_report(text):
         return None
     match = _project_named(visible_projects(db, user), text)
-    return project(db, user, match.id, match.name) if match else personal(db, user, text)
+    if match:
+        return project(db, user, match.id, match.name)
+    who, question = _person_asked(db, user, text)
+    if question:
+        return [{'header': 'Which person?', 'lines': [question]}]
+    return person(db, user, who) if who else personal(db, user, text)
 
 
 def _project_named(projects, text):
@@ -270,6 +303,12 @@ def structured(db, user, text: str, person_id: int | None = None) -> dict | None
                        'people': sorted(((pid, _sort(items)) for pid, items in groups.items()),
                                         key=lambda kv: (-sum(1 for r in kv[1] if r['late'] and not r['done']), people.get(kv[0], '')))}
 
+    who, question = _person_asked(db, user, text)
+    if question:
+        return None  # the text report asks which person is meant
+    if who:
+        return structured(db, user, '', person_id=who.id)
+
     team_ids = descendants(db, user.id) if leads(user) else set()
     mine = _rows(db, [w for w in visible if w.owner_id == user.id])
     team = _rows(db, [w for w in visible if w.owner_id in team_ids])
@@ -277,6 +316,10 @@ def structured(db, user, text: str, person_id: int | None = None) -> dict | None
     for r in team:
         by_person[r['work'].owner_id].append(r)
     kind = 'attention' if ATTENTION_ONLY.search(text) else 'team' if TEAM_ONLY.search(text) else 'personal'
+    if TEAM_ONLY.search(text):
+        mine = []  # the team was asked for: the reader's own tasks stay out, also from the counts
+    elif MINE_ONLY.search(text):
+        by_person.clear()
     return data | {'kind': kind, 'title': 'Your team' if kind == 'team' else 'Needs attention' if kind == 'attention' else 'Your status',
                    'mine': _sort(mine), 'team_ids': team_ids,
                    'people': sorted(((pid, _sort(items)) for pid, items in by_person.items()),

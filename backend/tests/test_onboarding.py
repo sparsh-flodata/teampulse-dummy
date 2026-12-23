@@ -491,3 +491,36 @@ def test_staffing_requests_follow_a_new_manager(ctx, monkeypatch):
         db.commit()
     applied = client.post('/api/people-import/apply', json=_file(csv_text)).json()
     assert applied['updated'] == 1 and synced == [KARAN]  # Arjun already reports to Nitish
+
+
+def test_statuses_reach_the_real_employee_database(monkeypatch):
+    """No stand-in: invites, checklists and offboarding write EmployeeRecord.status through employee_db.set_status."""
+    from backend.app.services import employee_db
+    monkeypatch.setattr(security, 'ALLOWED_EMAIL_DOMAINS', ('teampulse.local', 'example.com'))
+    client, sessions, engine = _client()
+    try:
+        login(client, 'nitish')
+        template = client.post('/api/checklist-templates', json={'name': 'Real', 'items': [{'title': 'Say hello', 'owner_kind': 'new_hire'}]}).json()
+        invited = client.post('/api/invites', json={'name': 'Rae Real', 'email': 'rae@example.com', 'team_id': 1,
+                                                    'template_id': template['id']}).json()
+        rae = invited['employee_id']
+        with sessions() as db:
+            assert employee_db.status_of(db, rae) == 'Invited'
+        client.headers.pop('Authorization')
+        client.post('/api/invites/accept', json={'token': token_of(invited['invite_url']), 'password': 'rae-password-2026'})
+        with sessions() as db:
+            assert employee_db.status_of(db, rae) == 'Onboarding'
+        login(client, 'rae', 'rae-password-2026', 'example.com')
+        item = client.get('/api/onboarding').json()['mine'][0]['item_id']
+        client.post(f'/api/onboarding/items/{item}', json={'done': True})
+        with sessions() as db:
+            assert employee_db.status_of(db, rae) == 'Active'
+        login(client, 'nitish')
+        assert client.post(f'/api/employees/{rae}/offboard', json={'end_date': '2027-01-15'}).status_code == 200
+        with sessions() as db:
+            assert employee_db.status_of(db, rae) == 'Left'
+            from backend.app.models import EmployeeRecord
+            assert db.get(EmployeeRecord, rae).end_date == date(2027, 1, 15)
+    finally:
+        app.dependency_overrides.clear()
+        engine.dispose()

@@ -64,6 +64,8 @@ async def lifespan(app):
             db.commit()
         from backend.app.core.permissions import ensure_default_roles
         ensure_default_roles(db)
+        from backend.app.services.talent.skills import backfill
+        backfill(db)
         from backend.app.services.setup import issue_code
         issue_code(db)  # a new install prints a one-time setup code
         db.commit()

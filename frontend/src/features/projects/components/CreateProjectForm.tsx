@@ -1,8 +1,11 @@
 import { useState } from "react";
 import { useForm } from "@tanstack/react-form";
+import { Link } from "@tanstack/react-router";
+import { FileSearch } from "lucide-react";
 import { bind, errorMessage } from "@/lib/forms";
 import { CreateFormFrame } from "@/features/workspace/components/CreateDialog";
 import { useWorkspaceMutation } from "@/features/workspace/hooks";
+import { hasEverywhere } from "@/features/workspace/permissions";
 import type { WorkspaceState } from "@/features/workspace/types";
 import { PROJECT_COLORS, createProject, createProjectSchema } from "../api";
 
@@ -40,6 +43,14 @@ export function CreateProjectForm({
       error={error}
       submitLabel="Save changes"
     >
+      {hasEverywhere(state.permissions, "matching.create") && (
+        <div className="form-note">
+          <FileSearch size={16} aria-hidden="true" />
+          <Link to="/match" className="match-link">
+            Find the best people from a project document
+          </Link>
+        </div>
+      )}
       <label>
         Project name
         <form.Field name="name">
