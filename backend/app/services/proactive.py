@@ -359,11 +359,17 @@ def _action_json(action):
     return {'id': action.id, 'payload': json.loads(action.payload), 'status': action.status} if action else None
 
 
+# Who answered, by the first step of the turn; the web chat shows it. Every other step belongs to a check-in.
+ANSWERED_BY = dict.fromkeys(('manager_chat', 'status_report', 'knowledge', 'knowledge_answer', 'talent'), 'Briefing agent') \
+    | dict.fromkeys(('guide', 'guardrail'), 'Assistant guide')
+
+
 def _finish(db, employee, text, reply, request_id, fingerprint, *, actions=(), auto_applied=False, mode='offline', steps=('checkin',)):
     reply = sanitize(reply) or 'Thanks.'
+    agent = ANSWERED_BY.get(steps[0], AGENT)
     db.add_all([Conversation(employee_id=employee.id, role='user', message=text),
-                Conversation(employee_id=employee.id, role='assistant', message=reply, agent=AGENT)])
-    response = {'reply': reply, 'mode': mode, 'auto_applied': auto_applied, 'agent': AGENT, 'steps': list(steps),
+                Conversation(employee_id=employee.id, role='assistant', message=reply, agent=agent)])
+    response = {'reply': reply, 'mode': mode, 'auto_applied': auto_applied, 'agent': agent, 'steps': list(steps),
                 'action': _action_json(actions[0]) if actions else None, 'actions': [_action_json(a) for a in actions]}
     db.add(MessageReceipt(employee_id=employee.id, request_id=request_id, fingerprint=fingerprint, response_json=json.dumps(response)))
     try:

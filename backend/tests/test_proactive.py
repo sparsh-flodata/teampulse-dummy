@@ -86,7 +86,7 @@ def test_one_check_in_per_person_per_day_even_after_a_restart(ctx, on):
         # The dependency Nitish owes comes first (through its commitment), then the stale one.
         assert [i['work_item_id'] for i in items] == [12, 1] and items[0]['dependency_id']
         assert ci.message.startswith('Morning, Nitish. A quick check on 2 things:')
-        assert '(Priya is waiting)' in ci.message and '**Employee document module**' in ci.message
+        assert '(Priya is waiting)' in ci.message and '`Employee document module`' in ci.message
         assert db.scalar(select(Conversation).where(Conversation.employee_id == 1).order_by(Conversation.id.desc())).agent == 'Check-in agent'
         assert db.scalar(select(func.count(Notification.id)).where(Notification.key == f'checkin:{ci.id}')) == 1
         # The unique constraint is the guard when two processes race.
@@ -163,7 +163,7 @@ def test_numbers_apply_now_with_an_audit_trail_and_undo_restores_them(ctx, on):
     before = work(c, 12)
     result = answer_check_in(c, sessions, 1, '1 is 80%, 2h left')
     assert result['agent'] == 'Check-in agent' and result['auto_applied']
-    assert '**API integration contract**: 80%, 2h left' in result['reply'] and 'Say `undo`' in result['reply']
+    assert '`API integration contract`: 80%, 2h left' in result['reply'] and 'Say `undo`' in result['reply']
     after = work(c, 12)
     assert after['progress'] == 80 and after['remaining_hours'] == 2
     with sessions() as db:
@@ -194,7 +194,7 @@ def test_completion_applies_at_once_and_undo_reverses_it(ctx, on):
     run(sessions)
     login(c)
     done = answer_check_in(c, sessions, 1, '2 is done')
-    assert done['auto_applied'] and '**Employee document module**' in done['reply'] and 'completed' in done['reply']
+    assert done['auto_applied'] and '`Employee document module`' in done['reply'] and 'completed' in done['reply']
     assert 'Say `undo`' in done['reply'] and work(c, 1)['status'] == 'Completed'
     assert checkin(sessions, 1).status == 'Open'  # item 1 still needs an answer
     assert say(c, 'undo')['reply'].startswith('Undone:')
@@ -237,7 +237,7 @@ def test_hedged_completion_is_never_completed(ctx, on):
     run(sessions)
     login(c)
     reply = answer_check_in(c, sessions, 1, '2 is almost done')['reply']
-    assert "I'll keep **Employee document module** open" in reply and work(c, 1)['status'] != 'Completed'
+    assert "I'll keep `Employee document module` open" in reply and work(c, 1)['status'] != 'Completed'
 
 
 def test_vague_answers_get_two_questions_then_a_polite_end(ctx, on):
@@ -247,7 +247,7 @@ def test_vague_answers_get_two_questions_then_a_polite_end(ctx, on):
     run(sessions)
     login(c)
     first = answer_check_in(c, sessions, 1, 'going fine')['reply']
-    assert first.startswith('Roughly how far along is **Verified API integration contract**?')
+    assert first.startswith('Roughly how far along is `Verified API integration contract`?')
     second = say(c, 'still fine')['reply']
     assert second.startswith('Roughly how far along')
     third = say(c, 'all good')['reply']
@@ -263,7 +263,7 @@ def test_a_late_reply_asks_for_a_date_then_a_reason_and_tells_the_manager(ctx, o
         stale(db, 2)
     run(sessions)
     login(c, 'rahul')
-    assert answer_check_in(c, sessions, 2, 'this will be late')['reply'] == 'What date should **Publish the updated database schema** move to?'
+    assert answer_check_in(c, sessions, 2, 'this will be late')['reply'] == 'What date should `Publish the updated database schema` move to?'
     new_date = business_day(today(), 4)
     assert 'What changed?' in say(c, str(new_date))['reply']
     proposal = say(c, 'waiting on client data')
@@ -427,7 +427,7 @@ def test_a_manager_request_reply_updates_the_work_and_answers_the_manager(ctx):
     request = c.post('/api/update-requests', json={'recipient_ids': [2]}).json()[0]
     login(c, 'rahul')
     history = c.get('/api/assistant/history').json()['messages']
-    assert history[-1]['agent'] == 'Check-in agent' and '1. **Publish the updated database schema**' in history[-1]['message']
+    assert history[-1]['agent'] == 'Check-in agent' and '1. `Publish the updated database schema`' in history[-1]['message']
     assert say(c, '85%, 3h left')['reply'] and work(c, 2)['progress'] != 85  # a plain message is not the reply
     result = say(c, '85%, 3h left', reply_to_request_id=request['id'])
     assert result['reply'].startswith('Thanks. I sent your update to Nitish Kumar.')
@@ -469,7 +469,7 @@ def test_chat_check_in_reply_with_a_screenshot_is_kept_and_openable(chat, on, mo
     run(sessions)
     body = chat_event('rahul@teampulse.local', '1 is 90%', 'spaces/rahul/messages/20', [upload()], quote=quote_check_in(sessions, 2))
     first = post(c, body).json()['text']
-    assert '*Publish the updated database schema*: 90%' in first and 'Attached to *Publish the updated database schema*: screenshot.png' in first
+    assert '`Publish the updated database schema`: 90%' in first and 'Attached to `Publish the updated database schema`: screenshot.png' in first
     assert post(c, body).json()['text'] == first  # Google delivered it twice: one row
     with sessions() as db:
         assert db.scalar(select(func.count(Attachment.id))) == 1
@@ -520,7 +520,7 @@ def test_a_file_alone_with_two_items_asks_which_one(chat, on):
                                   quote=quote_check_in(sessions, 1))).json()['text']
     assert question.startswith('Which item is this file for? Reply with its number: 1.')
     answer = post(c, event('MESSAGE', 'nitish@teampulse.local', '2', name='spaces/nitish/messages/31')).json()['text']
-    assert answer.startswith('Attached to *Employee document module*')
+    assert answer.startswith('Attached to `Employee document module`')
     with sessions() as db:
         assert db.scalar(select(Attachment)).work_item_id == 1
 
@@ -531,7 +531,7 @@ def test_a_file_whose_message_names_the_commitment_is_attached_without_asking(ch
     post(c, event('ADDED_TO_SPACE', 'nitish@teampulse.local'))
     reply = post(c, chat_event('nitish@teampulse.local', 'screenshot for the employe documnt work',  # typos on purpose
                                'spaces/nitish/messages/40', [upload(ref='r/named')])).json()['text']
-    assert reply.startswith('Attached to *Employee document module*: screenshot.png')
+    assert reply.startswith('Attached to `Employee document module`: screenshot.png')
     with sessions() as db:
         assert db.scalar(select(Attachment)).work_item_id == 1
         assert not db.scalar(select(CheckIn.id).where(CheckIn.kind == 'file'))
@@ -547,7 +547,7 @@ def test_the_file_question_takes_a_name_and_an_unrelated_reply_keeps_it_open(cha
     with sessions() as db:
         assert db.scalar(select(CheckIn).where(CheckIn.kind == 'file')).status == 'Clarifying'  # still waiting, file kept
     answer = post(c, event('MESSAGE', 'nitish@teampulse.local', 'the employee documnt one', name='spaces/nitish/messages/52')).json()['text']
-    assert answer.startswith('Attached to *Employee document module*')
+    assert answer.startswith('Attached to `Employee document module`')
     with sessions() as db:
         assert db.scalar(select(Attachment)).work_item_id == 1
 

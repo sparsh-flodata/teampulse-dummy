@@ -39,7 +39,7 @@ def test_briefing_agent_answers_a_manager_from_records(ctx):
     login(c, 'rahul')
     answer = c.post('/api/assistant/chat', json={'message': 'Who is behind on my team?'}).json()
     assert answer['agent'] == 'Briefing agent' and answer['action'] is None
-    assert 'need action' in answer['reply'] or 'no active commitments' in answer['reply']
+    assert 'Needs attention' in answer['reply'] and 'ERP integration test suite' in answer['reply']
     mine = c.post('/api/assistant/chat', json={'message': 'Summarize my week'}).json()
     assert mine['agent'] == 'Briefing agent' and 'commitments' in mine['reply'].lower()
     help_text = c.post('/api/assistant/chat', json={'message': 'hello there'}).json()

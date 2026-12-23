@@ -35,11 +35,18 @@ def test_chat_request_reaches_inbox_and_reply_updates_work(ctx):
 def test_request_permissions_follow_reporting_tree(ctx):
     c,_=ctx
     login(c,'ananya')
-    assert c.post('/api/update-requests',json={'recipient_ids':[2]}).status_code==403
+    assert c.post('/api/update-requests',json={'recipient_ids':[2]}).status_code==201  # her task waits on Rahul
+    assert c.post('/api/update-requests',json={'recipient_ids':[5]}).status_code==403  # nothing of hers waits on Priya
     login(c,'rahul')
     assert c.post('/api/update-requests',json={'recipient_ids':[3]}).status_code==403
     assert c.post('/api/update-requests',json={'recipient_ids':[5,6]}).status_code==201
-    assert c.post('/api/assistant/chat',json={'message':'Ask Ananya Rao for a status update'}).status_code==403
+    # In chat this is answered from the tasks he can already see; nobody is asked anything.
+    answer=c.post('/api/assistant/chat',json={'message':'Ask Ananya Rao for a status update'}).json()
+    assert answer['action'] is None and answer['steps']==['status_report']
+    visible={w['title'] for w in c.get('/api/state').json()['work'] if w['owner_id']==3}
+    assert visible and any(title in answer['reply'] for title in visible)
+    login(c,'ananya')
+    assert not [r for r in c.get('/api/update-requests').json() if r['recipient_id']==3]
 
 
 def test_pending_requests_are_reused_without_duplicate_notifications(ctx):
@@ -167,7 +174,7 @@ def test_all_58_company_accounts_hierarchy_and_samples_are_idempotent(ctx):
     attempts.clear()
     c.headers['Authorization']='Bearer '+c.post('/api/auth/login',json={'email':'nitish.kumar@flodataanalytics.com','password':'test-password-2026!'}).json()['access_token']
     ambiguity=c.post('/api/assistant/chat',json={'message':'Ask Piyush for a status update'}).json()
-    assert ambiguity['action'] is None and 'several teammates' in ambiguity['reply']
+    assert ambiguity['action'] is None and 'Piyush Goswami' in ambiguity['reply'] and 'Piyush Tyagi' in ambiguity['reply']
     draft=c.post('/api/assistant/chat',json={'message':'Ask Kapil Sharma for an update about planning'}).json()
     assert draft['action']['payload']['kind']=='request_updates'
     assert c.post('/api/assistant/chat',json={'message':'Ask Ankita Kushwaha for an update'}).status_code==403

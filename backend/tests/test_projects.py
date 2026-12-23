@@ -20,9 +20,10 @@ def test_project_overview_has_people_work_stats_and_activity(ctx):
     assert d['stats']['active'] + d['stats']['completed'] == d['stats']['total']
     assert 0 <= d['stats']['progress'] <= 100 and d['stats']['next_due']
     members = {m['id']: m for m in d['members']}
-    assert members[3]['involvement'] == 'Department' and members[1]['open_count'] >= 1 and members[1]['active'] is True
+    assert members[3]['involvement'] == 'Invited' and members[1]['open_count'] >= 1 and members[1]['active'] is True
     assert d['activity'] and all(a['work_item_id'] in {w['id'] for w in d['work']} for a in d['activity'])
-    assert d['permissions'] == {'can_assign': False, 'is_member': True, 'can_take': True, 'can_create': True}
+    assert d['permissions'] == {'can_assign': False, 'is_member': True, 'can_take': True, 'can_create': True,
+                                'can_manage_members': False, 'can_leave': True}
     login(c, 'sara')  # another department, no work there
     assert c.get('/api/projects/1').status_code == 404
 

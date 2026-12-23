@@ -44,7 +44,8 @@ def test_every_role_keeps_own_work_and_directory(ctx):
     assert c.get('/api/people/7/profile').status_code==200
 
 
-def test_cross_team_report_does_not_grant_whole_project_access(ctx):
+def test_cross_team_report_shows_the_project_without_edit_rights(ctx):
+    """Managers see every commitment in a project their reports work on (services/work.visible_work), and change only their reports'."""
     c,_=ctx
     login(c)
     assert c.patch('/api/employees/5',json={'team_id':2}).status_code==200
@@ -54,8 +55,8 @@ def test_cross_team_report_does_not_grant_whole_project_access(ctx):
     assert work['id'] in {w['id'] for w in state['work']}
     assert 4 in {p['id'] for p in state['projects']}
     assert c.get('/api/work/'+str(work['id'])+'/history').status_code==200
-    assert c.get('/api/work/10/history').status_code==404
-    assert c.patch('/api/work/10',json={'progress':90}).status_code==404
+    assert c.get('/api/work/10/history').status_code==200
+    assert c.patch('/api/work/10',json={'progress':90}).status_code==403
     assert c.get('/api/people/7/profile').status_code==403
 
 
@@ -130,7 +131,8 @@ def test_health_never_calls_a_blocker_on_track(ctx):
 def test_stale_agent_proposal_cannot_overwrite_new_progress(ctx):
     c,_=ctx
     login(c)
-    action=c.post('/api/assistant/chat',json={'message':'50% complete, 10 hours remaining','work_item_id':1}).json()['action']
+    action=c.post('/api/assistant/chat',json={'message':'Move to '+str(business_day(today(),6))+' because the scope grew','work_item_id':1}).json()['action']
+    assert action['status']=='Proposed'  # status and progress save directly; a date move waits for confirmation
     c.patch('/api/work/1',json={'progress':75,'note':'A newer employee update'})
     result=c.post('/api/assistant/actions/'+str(action['id'])+'/decide',json={'approve':True})
     assert result.status_code==409
