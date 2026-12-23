@@ -1,3 +1,4 @@
+import { useRouter } from "@tanstack/react-router";
 import { Bell, X } from "lucide-react";
 import { Empty } from "@/components/ui";
 import { ago } from "@/lib/format";
@@ -6,6 +7,10 @@ import { useNow, useWorkspaceMutation } from "../hooks";
 import { useWorkspaceNavigation } from "../navigation";
 import type { Notice } from "../types";
 import { showToast } from "@/lib/ui-store";
+
+/** A notice's link, only when it is a path inside the app (never another site). */
+const appPath = (link?: string | null) =>
+  link && link.startsWith("/") && !link.startsWith("//") ? link : null;
 
 export function NotificationsPopover({
   notifications,
@@ -16,6 +21,7 @@ export function NotificationsPopover({
 }) {
   const now = useNow();
   const nav = useWorkspaceNavigation();
+  const router = useRouter();
   const read = useWorkspaceMutation(markNotificationRead);
   const unread = notifications.filter((n) => !n.read).length;
   return (
@@ -40,7 +46,9 @@ export function NotificationsPopover({
             onClick={async () => {
               try {
                 await read.mutateAsync(n.id);
-                if (n.update_request_id) await nav.go("AI chat");
+                const link = appPath(n.link);
+                if (link) await router.navigate({ href: link });
+                else if (n.update_request_id) await nav.go("AI chat");
                 else if (n.work_item_id) await nav.openWork(n.work_item_id);
                 onClose();
               } catch (e) {

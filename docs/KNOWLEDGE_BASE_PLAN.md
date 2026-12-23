@@ -54,15 +54,15 @@ Edit freely before building: add, remove, reword, move between steps.
 
 | Step | What | Engine | Depends on | Status |
 |---|---|---|---|---|
-| **1** | Test with one space: receive all messages through the Workspace Events API | — | admin approval of the scopes (D1, D5) | 🆕 |
-| **2** | Capture: recording requests and approval, spaces, members, raw messages, sender mapping, retention job | R | 1 | 🆕 |
-| **3** | Summarize into events, plus events from TeamPulse records | AI + R | 2 | 🆕 |
-| **4** | Answer when mentioned in a group | AI | 3, access slice 1 | 🆕 |
-| **5** | Search across all sources from a DM, digests, milestones | AI + R | 4 | 🆕 |
-| **6** | Admin pages, tracing, cost per space | R | 2 | 🆕 |
+| **1** | Test with one space: receive all messages through the Workspace Events API | — | admin approval of the scopes (D1, D5) | ⛔ waiting for the Workspace admin; procedure in docs/KNOWLEDGE_BASE_SETUP.md §6 |
+| **2** | Capture: recording requests and approval, spaces, members, raw messages, sender mapping, retention job | R | 1 | ✅ built 2026-12-23, tested with Google faked |
+| **3** | Summarize into events, plus events from TeamPulse records | AI + R | 2 | ✅ built 2026-12-23, tested with a fake model; live run needs OpenAI credits |
+| **4** | Answer when mentioned in a group | AI | 3, access slice 1 | ✅ built 2026-12-23, tested with a fake model |
+| **5** | Search across all sources from a DM, digests, milestones | AI + R | 4 | ✅ built 2026-12-23 (embeddings switchable; pgvector deferred, see notes) |
+| **6** | Admin pages, tracing, cost per space | R | 2 | ✅ admin page (Settings → Group chat recording), LangSmith run names, cost per space (tokens, 30 days) |
 
-Before step 3: OpenAI credits are added and the chatbot eval runs (summaries and answers need the model).
-Steps 1–3 can run while the access slices are built; step 4 waits for access slice 1.
+Everything is built; going live needs step 1 (the admin's approvals) and OpenAI credits (summaries, answers, digests and
+OpenAI embeddings). Until the model is available, answers fall back to a plain list of cited facts.
 
 ---
 
@@ -229,3 +229,72 @@ project one member cannot see (answer must not use it); a question with no event
 | A group answer reveals private data | Rule 3, enforced in SQL; a test for it in step 4 |
 | Cost grows with busy spaces | Batching, small model for summaries, cost per space in step 6 |
 | People are uneasy about being recorded | Rules 1, 2 and 6; short retention |
+
+---
+
+## Build notes (2026-12-23)
+
+Where things live:
+
+| Part | Code |
+|---|---|
+| Tables | `models/knowledge.py` (chat_spaces, chat_users, chat_space_members, chat_messages, kb_events, kb_links, kb_digests); migrations 12–13 |
+| Google | `channels/workspace_events.py` (Pub/Sub push check, Events API subscriptions, Chat members and messages, Directory lookup) |
+| Capture, recording | `services/knowledge/capture.py`, `recording.py`; push endpoint and admin API in `api/routes/knowledge.py` |
+| Chat side | `services/knowledge/chat.py`; group events in `api/routes/integrations.py` (`_space_event`) |
+| Taking facts back | `services/knowledge/withdraw.py` (edits, deletes, forgetting a person) |
+| Summaries, record events | `services/knowledge/summarize.py`, `record_events.py` (hooks in work.py, dependencies.py, coordination.py, checkin_reply.py) |
+| Answers, search | `services/knowledge/retrieve.py`, `answer.py`, `digests.py`, `embeddings.py` |
+| Tick | `services/knowledge/jobs.py` (subscriptions, summaries, embeddings, digests, retention, reminders) |
+| Cost per space | `services/knowledge/usage.py`, table kb_usage (migration 14) |
+| Website | `frontend/src/features/knowledge/` (in Settings) |
+| Eval set | `backend/tests/kb_eval/` (8 conversations; `run_eval.py --push-langsmith` / `--live` once credits exist) |
+
+Decisions made while building:
+- **Commands are routed by the model** (`intent.SPACE_COMMANDS` in spaces; `recorded spaces` and `ask knowledge: <question>` in
+  DMs). Keyword patterns are used only when no model is configured.
+- **In a recorded space, any mention that is not a command is a question.** It is answered after catching up the summaries,
+  only from that space's events and records every current member may see. If one member is not matched to TeamPulse, no
+  record events are used in that space (safe, strict). A slow answer is posted in the space when ready (Google drops replies
+  after 30 seconds).
+- **Membership is checked with Google** before an answer when the list is older than 10 minutes. A list older than an hour, an
+  empty or incomplete one, or a Google Group in the space proves nothing: that space is left out of DMs and a group answer
+  there uses no task records.
+- **The summarizer sees only task and project names every member may see.** A project people name in a message is linked by
+  TeamPulse itself, without telling the model.
+- **Edits, deletes and "forget this person" work at once** (`withdraw.py`): every note resting on the message goes, whatever
+  else it rests on; the other messages it used are read again; digests that may quote it are emptied and rewritten. Notes
+  are removed also when retention emptied the text long ago and in spaces no longer recorded.
+- **Recorded words are not traced** in LangSmith (`KB_TRACE_MESSAGES=false`), because the retention does not reach them there.
+- **Recording starts when the space is told**, not when the administrator clicks Approve. The reason for declining goes only to
+  the person who asked.
+- **In a DM**, `ask knowledge:` answers from the spaces the person is a member of and the records they may see; when nothing
+  is recorded, the normal assistant answers instead.
+- **Every answer cites its sources**; a model answer without citations is replaced by the plain list of facts.
+- **The knowledge jobs have their own loop** (`main.knowledge_loop`), so check-ins and queued Chat messages never wait for a
+  model. **Model-backed steps are paced** (summaries 2 min, embeddings 5 min, digests 15 min), so a provider that is down costs
+  one failed call per interval.
+- **A search that finds nothing is widened step by step** (without the kind, then with the project's name as a word), always
+  inside what the reader may see, and the answer says so. A month gets its digest when it is over; until then its days are
+  read. A digest written while the model was down is a plain list and is written again later.
+- `KB_EMBEDDINGS_MIN_SIMILARITY` (0.35 for OpenAI, 0.6 for the local model) is how close a fact must be to count without a
+  matching word. The local value is an estimate; check it with real questions.
+- **No pgvector yet**: embeddings are stored as JSON and ranked in Python over the permission-filtered rows (at most the newest
+  3000). Move to pgvector and a tsvector index when one person's visible events pass tens of thousands or answers take over a
+  second.
+- **Wording**: administrators "approve" or "decline"; the stored state for a declined request stays `rejected`.
+- **Record events are idempotent by `record_key`** without a unique index: a unique-key error inside the business transaction
+  could undo the change being recorded; a rare duplicate timeline line is the lesser problem.
+
+- **Cost per space** is counted in tokens (`kb_usage`, per org-local day, space and kind: summarize, query, answer, digest,
+  embed) through an `on_usage` callback on `llm.chat_json` / `llm.embed`. Questions in DMs, embeddings of new events and
+  project digests count as "not tied to a space". LangSmith shows the same runs (`kb_*`) with their tokens.
+- **Notifications can carry a link** (`notifications.link`); recording notices to administrators open
+  Settings → Group chat recording.
+
+Open:
+- Linking a space to a project (`chat_spaces.project_id`) has no button yet; events are linked by the names people write.
+- Group conversations without a name can be recorded too when an administrator approves; decide whether they should.
+- People outside TeamPulse cannot be forgotten through the website (the API takes an employee).
+- Offboarding: decide whether a leaver's recorded messages are emptied (`capture.forget_person` exists; offboarding lives on
+  the access & onboarding branch).

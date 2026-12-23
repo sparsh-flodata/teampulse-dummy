@@ -25,9 +25,10 @@ def migrate(engine):
             'agent_actions': [('base_snapshot', "TEXT NOT NULL DEFAULT '{}'"), ('check_in_id', 'INTEGER REFERENCES check_ins(id)'),
                                ('source', "VARCHAR(20) NOT NULL DEFAULT 'chat'"), ('applied_at', 'TIMESTAMP')],
             'channel_outbox': [('check_in_id', 'INTEGER REFERENCES check_ins(id)'), ('chat_message_name', "VARCHAR(200) NOT NULL DEFAULT ''"),
-                               ('chat_thread_name', "VARCHAR(200) NOT NULL DEFAULT ''")],
+                               ('chat_thread_name', "VARCHAR(200) NOT NULL DEFAULT ''"), ('space', "VARCHAR(120) NOT NULL DEFAULT ''")],
             'update_requests': [('kind', "VARCHAR(20) NOT NULL DEFAULT 'request'")],
             'conversations': [('agent', "VARCHAR(40) NOT NULL DEFAULT ''")],
+            'notifications': [('link', "VARCHAR(200) NOT NULL DEFAULT ''")],
             'check_ins': [('message', "TEXT NOT NULL DEFAULT ''")],
         }
         for table, columns in additions.items():
@@ -103,3 +104,24 @@ def migrate(engine):
                 "a.message LIKE 'Handed “' || work_items.title || '” over from %' OR a.message LIKE 'Proposed “' || work_items.title || '” to %' "
                 "OR a.message LIKE '% took “' || work_items.title || '”%')) WHERE owner_since IS NULL"))
             conn.execute(text("INSERT INTO schema_migrations(version, description) VALUES(11, 'Talent pool: skills, ratings, project matching, approvals')"))
+        if 12 not in applied:
+            # Tables chat_spaces, chat_users, chat_space_members, chat_messages come from create_all above; channel_outbox.space
+            # from the additions map. Stored roles get the new `knowledge` permissions: the seeded ones their defaults, roles a
+            # company made may use the knowledge base and ask to record a space (an administrator still approves).
+            from backend.app.core.permissions import DEFAULT_ROLES
+            for role_id, key in conn.execute(text("SELECT id, key FROM roles WHERE key <> 'super_admin'")).all():
+                defaults = DEFAULT_ROLES.get(key, {}).get('permissions')
+                wanted = ({(r, a): v for (r, a), v in defaults.items() if r == 'knowledge'} if defaults is not None
+                          else {('knowledge', 'view'): 'everyone', ('knowledge', 'create'): 'everyone'})
+                for (resource, action), reach in wanted.items():
+                    row = {'role': role_id, 'resource': resource, 'action': action, 'reach': reach}
+                    if not conn.execute(text('SELECT id FROM role_permissions WHERE role_id=:role AND resource=:resource AND action=:action'), row).scalar():
+                        conn.execute(text('INSERT INTO role_permissions(organisation_id, role_id, resource, action, reach) '
+                                          'VALUES(1, :role, :resource, :action, :reach)'), row)
+            conn.execute(text("INSERT INTO schema_migrations(version, description) VALUES(12, 'Group chat recording for the company knowledge base')"))
+        if 13 not in applied:
+            # Tables kb_events, kb_links, kb_digests come from create_all above.
+            conn.execute(text("INSERT INTO schema_migrations(version, description) VALUES(13, 'Knowledge base timeline, links and digests')"))
+        if 14 not in applied:
+            # Table kb_usage comes from create_all above; notifications.link from the additions map.
+            conn.execute(text("INSERT INTO schema_migrations(version, description) VALUES(14, 'Knowledge base cost per space and notification links')"))

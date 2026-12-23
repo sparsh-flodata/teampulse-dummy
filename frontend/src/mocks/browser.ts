@@ -6,6 +6,7 @@ import { matchingHandlers } from "./handlers/matching";
 import { workspaceHandlers } from "./handlers/workspace";
 import { roleHandlers } from "./handlers/roles";
 import { talentHandlers } from "./handlers/talent";
+import { knowledgeHandlers, setKnowledgeSetup } from "./handlers/knowledge";
 import { resetMockData } from "./db";
 
 export const worker = setupWorker(
@@ -16,6 +17,7 @@ export const worker = setupWorker(
   ...roleHandlers,
   ...talentHandlers,
   ...matchingHandlers,
+  ...knowledgeHandlers,
 );
 
 export async function startMocks() {
@@ -27,5 +29,9 @@ export async function startMocks() {
     quiet: true,
   });
   // Dev convenience: run `teampulseResetMocks()` in the console to restore the seed.
-  Object.assign(window, { teampulseResetMocks: resetMockData });
+  Object.assign(window, {
+    teampulseResetMocks: resetMockData,
+    // `teampulseKnowledgeSetup(false)` previews Settings → Group chat recording before the Google setup.
+    teampulseKnowledgeSetup: setKnowledgeSetup,
+  });
 }

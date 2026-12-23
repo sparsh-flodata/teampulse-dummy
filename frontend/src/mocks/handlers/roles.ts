@@ -16,12 +16,13 @@ const LABELS: Record<string, string> = {
   skills: "Skills",
   ratings: "Employee ratings",
   matching: "Project matching",
+  knowledge: "Company knowledge (group chats)",
   org: "Teams & org chart",
   audit: "Audit log",
   settings: "Settings & integrations",
   roles: "Roles & permissions",
 };
-const ORG_WIDE = ["org", "audit", "settings", "roles", "matching"];
+const ORG_WIDE = ["org", "audit", "settings", "roles", "matching", "knowledge"];
 
 const canView = (userId: number) =>
   permissionsOf(employee(userId)?.role ?? "")["roles.view"] === "everyone";

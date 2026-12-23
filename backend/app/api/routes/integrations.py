@@ -244,6 +244,77 @@ def _flush_outbox():
         log.exception('Immediate Google Chat delivery failed; the workflow tick will retry.')
 
 
+def _sync_knowledge():
+    """After a recording decision: create or delete the space's subscription, then send the notices it queued."""
+    from backend.app.db.session import SessionLocal
+    from backend.app.services.knowledge import recording
+    try:
+        with SessionLocal() as db:
+            recording.sync_subscriptions(db)
+            google_chat.process_outbox(db)
+    except Exception:
+        log.exception('Knowledge base subscription sync failed; the workflow tick will retry.')
+
+
+SPACE_STILL_WORKING = 'Looking into it. I’ll post the answer here in a moment.'
+
+
+async def _space_within_deadline(db: Session, employee_id: int, space_name: str, answer, addon: bool, started: float, thread: str = '') -> dict:
+    """Like _within_deadline, for a group space: a question can need the summarizer and the model, so a slow answer is
+    posted in the question's thread when ready instead of being lost after Google's 30 seconds."""
+    late = asyncio.Event()
+
+    async def run() -> str:
+        with Session(bind=db.get_bind(), expire_on_commit=False) as session:
+            try:
+                reply = await answer(session, session.get(Employee, employee_id))
+            except Exception:
+                if not late.is_set():
+                    raise
+                log.exception('Late answer in a group space failed.')
+                session.rollback()
+                reply = 'Sorry, I couldn’t finish answering that. Please ask again.'
+            if late.is_set() and reply:
+                google_chat.queue_space_message(session, space_name, reply, employee_id, thread)
+                session.commit()
+                await asyncio.to_thread(google_chat.process_outbox, session)
+            return reply
+
+    db.commit()  # The worker owns a separate session for its transaction.
+    task = asyncio.create_task(run())
+    await asyncio.wait({task}, timeout=max(0.0, REPLY_SECONDS - (time.monotonic() - started)))
+    late.set()
+    if task.done():
+        return _reply(task.result(), addon)
+    _late_answers.add(task)
+    task.add_done_callback(_late_answers.discard)
+    log.warning('Group space answer exceeded %.0fs; it will be posted in the space when ready.', REPLY_SECONDS)
+    return _reply(SPACE_STILL_WORKING, addon)
+
+
+async def _space_event(db: Session, kind: str, user: dict, space: dict, message: dict, addon: bool, started: float) -> dict:
+    """A group space (never a DM): the app was added, or mentioned. Recording commands are answered here, and in a
+    recorded space questions too, from what every member may see; private work stays in direct messages
+    (services/knowledge/chat.py)."""
+    from backend.app.services.knowledge import chat as kb_chat
+    space_name, title = space.get('name', ''), space.get('displayName', '')
+    if not space_name or kind == 'CARD_CLICKED':
+        return _reply(kb_chat.PRIVATE, addon)
+    if kind == 'ADDED_TO_SPACE':
+        return _reply(kb_chat.added(db, space_name, title), addon)
+    employee = _employee(db, user)
+    if not employee:  # no email in a shared space
+        return _reply('I couldn’t find an active TeamPulse account for you. Register with your work email, then mention me again.', addon)
+    text = (message.get('argumentText') or message.get('text') or '').strip()
+    if not text:
+        return _reply(kb_chat.SPACE_HELP, addon)
+    thread = (message.get('thread') or {}).get('name') or ''
+    answer = lambda session, person: kb_chat.space_message(session, person, space_name, title, text, thread)
+    if not google_chat.outbound_enabled():
+        return _reply(await answer(db, employee), addon)  # no channel for a late reply
+    return await _space_within_deadline(db, employee.id, space_name, answer, addon, started, thread)
+
+
 @router.post('/api/integrations/google-chat/events', include_in_schema=False)
 async def google_chat_events(request: Request, background: BackgroundTasks, db: Session = Depends(get_db)):
     started = time.monotonic()
@@ -266,11 +337,14 @@ async def google_chat_events(request: Request, background: BackgroundTasks, db: 
         if dm and google_user:
             google_chat.unlink(db, google_user)
             db.commit()
+        elif not dm and space_name:
+            from backend.app.services.knowledge import chat as kb_chat
+            kb_chat.removed(db, space_name)
         return {}
     if kind not in ('ADDED_TO_SPACE', 'MESSAGE', 'CARD_CLICKED'):
         return {}
     if not dm:
-        return _reply('Message me directly to share updates. I keep everyone’s work private, so I don’t discuss it in shared spaces.', addon)
+        return await _space_event(db, kind, user, space, message, addon, started)
     employee = _employee(db, user)
     if not employee:
         return _reply(_not_registered(user), addon)
@@ -281,7 +355,12 @@ async def google_chat_events(request: Request, background: BackgroundTasks, db: 
         return _reply(f'Connected to TeamPulse as {employee.name}. ' + HELP, addon)
     if kind == 'CARD_CLICKED':
         from backend.app.services.talent import chat as talent_chat
+        from backend.app.services.knowledge import chat as kb_chat
         params = _click_params(event)
+        if kb_chat.owns(params):  # recording a group space: approve, reject, stop
+            reply, replace = kb_chat.click(db, employee, params, talent_chat.form_values(event))
+            background.add_task(_sync_knowledge)  # start (or end) the Google subscription now, not on the next tick
+            return _send(reply, addon, new=not replace)
         if talent_chat.owns(params):  # may run the scoring model, so it can answer late like a message
             async def clicked(session, person):
                 reply, replace = await talent_chat.click(session, person, params, talent_chat.form_values(event))

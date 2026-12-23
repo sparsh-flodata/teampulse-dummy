@@ -8,6 +8,7 @@ from backend.app.schemas import WorkPatch
 from backend.app.core.access import profile_ids
 from backend.app.services.work import OPEN_DEP, audit, notify, patch_work, get_work, serialize_work, visible_work
 from backend.app.channels.delivery import CHANNELS, CHANNEL_LABELS
+from backend.app.services.knowledge import record_events
 
 
 def blocking_people(db,user):
@@ -61,6 +62,7 @@ def create_requests(db,user,ids,prompt,channel='in_app'):
         if check_in:record_request_message(db,check_in,user,request)
         result=CHANNELS[channel].prepare(db,request,user,person)
         request.status=result.state;request.delivery_detail=result.detail
+        record_events.update_requested(db,user,request)  # knowledge base timeline
         notify_skipped_managers(db,user,person,request)
         audit(db,user,f'Requested a work update from {person.name} through {CHANNEL_LABELS[channel]}.')
         records.append(request)
@@ -138,6 +140,7 @@ def knock(db, user, work):
             record_request_message(db, check_in, user, request)
         result = CHANNELS['google_chat'].prepare(db, request, user, person)
         request.status, request.delivery_detail = result.state, result.detail
+        record_events.update_requested(db, user, request)  # knowledge base timeline
         notify_skipped_managers(db, user, person, request)
         audit(db, user, f'Knocked on {person.name} about "{work.title}".', work.id)
         knocked.append(person.name)
@@ -179,6 +182,7 @@ def reply_to_request(db,user,request,body):
         patch_work(db,user,work,WorkPatch(progress=progress,remaining_hours=remaining,status=body.status,note=body.message))
         request.work_item_id=work.id
     request.response=body.message;request.responded_at=now();request.status='Responded'
+    record_events.update_answered(db,user,request)  # knowledge base timeline
     from backend.app.models import CheckIn
     for check_in in db.scalars(select(CheckIn).where(CheckIn.update_request_id==request.id,CheckIn.status=='Open')):
         check_in.status='Done'  # answered in the inbox; the check-in handler sets its own status afterwards

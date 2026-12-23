@@ -21,4 +21,8 @@ export const queryKeys = {
   personTalent: (personId: number) => ["people", personId, "talent"] as const,
   personRecord: (personId: number) => ["people", personId, "record"] as const,
   customFields: ["custom-fields"] as const,
+  knowledgeStatus: ["knowledge", "status"] as const,
+  knowledgeSpaces: ["knowledge", "spaces"] as const,
+  knowledgePerson: (personId: number) =>
+    ["knowledge", "people", personId] as const,
 };

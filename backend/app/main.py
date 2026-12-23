@@ -11,7 +11,7 @@ from backend.app.services.work import run_workflows
 from backend.app.seed.pilot import seed
 from backend.app.db.migrations import migrate
 from backend.app.api.router import router
-from backend.app.core.config import FRONTEND_DIST, PUBLIC_HOST, PUBLIC_HOST_RESTRICTED, PUBLIC_PATHS
+from backend.app.core.config import FRONTEND_DIST, KB_PUSH_PATH, PUBLIC_HOST, PUBLIC_HOST_RESTRICTED, PUBLIC_PATHS
 from backend.app.core import tracing
 from backend.app.channels.google_chat import process_outbox
 from backend.app.services.proactive import run_check_ins
@@ -51,6 +51,25 @@ def workflow_tick():
         manager_chat.send_due_reminders(db)
         process_outbox(db)
 
+
+async def knowledge_loop():
+    """The knowledge base's jobs, beside the workflow tick: they wait for models and for Google, and check-ins, reminders and
+    queued Chat messages must not wait for them."""
+    while True:
+        await asyncio.sleep(60)
+        try:
+            await asyncio.to_thread(knowledge_tick)
+        except Exception:
+            import logging
+            logging.exception('Knowledge base tick failed; it runs again in a minute.')
+
+
+def knowledge_tick():
+    from backend.app.services.knowledge import jobs
+    with SessionLocal() as db:
+        jobs.run(db)
+        process_outbox(db)
+
 @asynccontextmanager
 async def lifespan(app):
     import logging
@@ -68,11 +87,12 @@ async def lifespan(app):
         backfill(db)
         db.commit()
         run_workflows(db)
-    task = asyncio.create_task(workflow_loop())
+    tasks = [asyncio.create_task(workflow_loop()), asyncio.create_task(knowledge_loop())]
     yield
-    task.cancel()
-    with suppress(asyncio.CancelledError):
-        await task
+    for task in tasks:
+        task.cancel()
+        with suppress(asyncio.CancelledError):
+            await task
     tracing.flush()
 
 app = FastAPI(title='TeamPulse API', version='0.4.0', lifespan=lifespan)
@@ -80,7 +100,7 @@ origins = os.getenv('ALLOWED_ORIGINS', 'http://127.0.0.1:5173,http://localhost:5
 app.add_middleware(CORSMiddleware, allow_origins=origins, allow_credentials=True, allow_methods=['GET', 'POST', 'PATCH', 'DELETE'], allow_headers=['Authorization', 'Content-Type', 'X-TeamPulse-Request'])
 
 # Called by Google, authenticated by Google's signed token instead of the app header.
-CSRF_EXEMPT = ('/api/integrations/google-chat/events',)
+CSRF_EXEMPT = ('/api/integrations/google-chat/events', KB_PUSH_PATH)
 
 @app.middleware('http')
 async def request_guard(request: Request, call_next):

@@ -28,15 +28,18 @@ export function Modal({
       if (e.key === "Escape") closeRef.current();
       if (e.key === "Tab") {
         const items = dialog?.querySelectorAll<HTMLElement>(
-          'button,input,select,textarea,[tabindex="0"]',
+          'button:not(:disabled),input:not(:disabled),select:not(:disabled),textarea:not(:disabled),[tabindex="0"]',
         );
         if (!items?.length) return;
         const first = items[0],
-          last = items[items.length - 1];
-        if (e.shiftKey && document.activeElement === first) {
+          last = items[items.length - 1],
+          at = document.activeElement;
+        // Focus is lost to the page when the focused button is disabled or removed.
+        const lost = !at || at === document.body;
+        if (e.shiftKey && (at === first || at === dialog || lost)) {
           e.preventDefault();
           last.focus();
-        } else if (!e.shiftKey && document.activeElement === last) {
+        } else if (!e.shiftKey && (at === last || lost)) {
           e.preventDefault();
           first.focus();
         }

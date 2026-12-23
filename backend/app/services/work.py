@@ -7,6 +7,7 @@ from backend.app.models import Employee, Project, WorkItem, Commitment, Dependen
 from backend.app.schemas import WorkCreate, WorkPatch
 from backend.app.core.access import descendants, profile_ids, can_manage_person
 from backend.app.core import permissions as perms
+from backend.app.services.knowledge import record_events
 
 ACTIVE = ('Planned', 'In Progress', 'Partially Blocked', 'Blocked', 'Awaiting Verification')
 OPEN_DEP = ('Requested', 'Accepted', 'In Progress', 'At Risk', 'Blocked', 'Delivered')
@@ -91,9 +92,9 @@ def audit(db, user, message, work_id=None):
 # staffing-request is not here: the approver gets a card with buttons instead (talent/chat.py).
 CHAT_MIRRORED = ('planning', 'weekly', 'requested', 'assigned', 'handover', 'staffing-result', 'project-added')
 
-def notify(db, recipient, key, message, work_id=None):
+def notify(db, recipient, key, message, work_id=None, link=''):
     if recipient and not db.scalar(select(Notification.id).where(Notification.key == key)):
-        db.add(Notification(recipient_id=recipient, key=key, message=message, work_item_id=work_id))
+        db.add(Notification(recipient_id=recipient, key=key, message=message, work_item_id=work_id, link=link or ''))
         db.flush()
         if key.split(':', 1)[0] in CHAT_MIRRORED:
             from backend.app.channels.google_chat import queue_message
@@ -101,6 +102,7 @@ def notify(db, recipient, key, message, work_id=None):
             queue_message(db, recipient, f'{message}\n{app_link("/")}'.rstrip())
 
 def sync_blocked(db, work):
+    record_events.dependencies_resolved(db, work)  # knowledge base timeline: every path that verifies a dependency runs this
     deps = list(db.scalars(select(Dependency).where(Dependency.work_item_id == work.id, Dependency.status.in_(OPEN_DEP))))
     if work.status in ('Completed', 'Awaiting Verification'):
         return
@@ -274,6 +276,7 @@ def patch_work(db, user, work, body: WorkPatch):
         work.completed_at = None
     if user.id == work.owner_id:
         work.confirmed_at = now()
+    record_events.work_patched(db, user, work, commitment, body)  # knowledge base timeline
     db.flush()
     sync_blocked(db, work)
     sync_upstream_dependencies(db, user, work)

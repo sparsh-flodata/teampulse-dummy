@@ -32,6 +32,7 @@ from backend.app.schemas import UpdateReply, WorkPatch
 from backend.app.services import attachments as files
 from backend.app.services.formatting import to_plain
 from backend.app.services.work import OPEN_DEP, audit, business_day, latest_commitment, notify, patch_work, sync_blocked, today
+from backend.app.services.knowledge import record_events
 
 log = logging.getLogger('teampulse.checkin')
 
@@ -227,6 +228,7 @@ class Thread:
             self.check_in.status = 'Done'
         else:
             self.check_in.status = 'Open'
+        record_events.checkin_saved(self.check_in)  # knowledge base timeline: a finished daily check-in
 
 
 def item_title(db, item) -> str:

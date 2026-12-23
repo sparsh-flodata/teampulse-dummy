@@ -140,6 +140,8 @@ export type Notice = {
   work_item_id: number | null;
   read: boolean;
   update_request_id?: number | null;
+  /** An app path to open, e.g. "/settings#group-chat-recording"; takes priority when set. */
+  link?: string | null;
   created_at: string;
 };
 

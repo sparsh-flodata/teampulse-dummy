@@ -74,11 +74,36 @@ export type MockDb = {
 const STORAGE_KEY = "teampulse.mockdb.v1";
 export const DEMO_PASSWORD = "TeamPulse-demo-2026!";
 
+export const RECORDING_LINK = "/settings#group-chat-recording";
+
 /** Fills fields added after the seed (or a stored copy) was written. */
 function withDefaults(data: MockDb): MockDb {
   for (const p of data.employees) {
     p.proactive_checkins ??= true;
     p.checkins_paused_until ??= null;
+  }
+  // One group chat recording request for each administrator, linking to Settings
+  // (the request itself is in mocks/handlers/knowledge.ts).
+  const asker = data.employees.find((p) => p.id === 2)?.name ?? "Rahul Sharma";
+  for (const [id, view] of Object.entries(data.views)) {
+    const userId = Number(id);
+    if (
+      !view.can_manage_org ||
+      data.notifications.some(
+        (n) => n.user_id === userId && n.link === RECORDING_LINK,
+      )
+    )
+      continue;
+    data.notifications.unshift({
+      id: data.notifications.reduce((max, n) => Math.max(max, n.id), 0) + 1,
+      user_id: userId,
+      message: `${asker} asks to record the Google Chat space “ERP rollout”. Approve or decline it in Google Chat, or in Settings → Group chat recording.`,
+      work_item_id: null,
+      update_request_id: null,
+      link: RECORDING_LINK,
+      read: false,
+      created_at: new Date(Date.now() - 95 * 60_000).toISOString(),
+    });
   }
   return data;
 }

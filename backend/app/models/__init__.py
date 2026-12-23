@@ -13,3 +13,4 @@ from .reminders import Reminder
 from .access import Role, RolePermission, PermissionOverride
 from .talent import (Skill, EmployeeSkill, SkillSuggestion, EmployeeRecord, CustomField, CustomFieldValue,
                      TalentRating, ProjectMatch, StaffingRequest)
+from .knowledge import ChatSpace, ChatUser, ChatSpaceMember, ChatMessage, KbEvent, KbLink, KbDigest, KbUsage

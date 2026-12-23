@@ -1,5 +1,6 @@
 from fastapi import HTTPException
 from backend.app.models import Commitment, Employee, Project, Dependency, WorkItem
+from backend.app.services.knowledge import record_events
 from backend.app.services.work import (
     audit, downstream, ensure_participant, get_work, manager, notify, participates_in_project, sync_blocked, today,
 )
@@ -46,6 +47,7 @@ def create_dependency(db, user, body, creating=False):
     db.flush()
     sync_blocked(db, work)
     audit(db, user, f'Requested “{dep.deliverable}” from {owner.name}. Work is {"partially" if dep.partial else "fully"} blocked.', work.id)
+    record_events.dependency_added(db, user, dep, work)  # knowledge base timeline
     where = ' A commitment for it is waiting for you to confirm.' if linked else ''
     notify(db, owner.id, f'requested:{dep.id}', f'{user.name} needs {dep.deliverable} by {dep.due_date}.{where}', linked.id if linked else work.id)
     return dep
