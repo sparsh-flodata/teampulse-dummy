@@ -9,19 +9,22 @@ export const Route = createFileRoute("/login")({
     add: z.boolean().optional().catch(undefined),
     /** Email of an account whose session expired. */
     expired: z.string().optional().catch(undefined),
+    /** Token from an invitation link. */
+    invite: z.string().optional().catch(undefined),
   }),
   ssr: false,
   beforeLoad: ({ search }) => {
-    if (getActiveAccount() && !search.add && !search.expired)
+    if (getActiveAccount() && !search.add && !search.expired && !search.invite)
       throw redirect({ to: "/" });
   },
   component: function Login() {
-    const { add, expired } = Route.useSearch();
+    const { add, expired, invite } = Route.useSearch();
     return (
       <LoginPage
-        key={(expired ?? "") + String(add)}
+        key={(expired ?? "") + String(add) + (invite ?? "")}
         mode={expired ? "expired" : add ? "add" : "signin"}
         email={expired}
+        invite={invite}
       />
     );
   },

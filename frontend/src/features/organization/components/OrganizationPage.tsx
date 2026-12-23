@@ -15,6 +15,8 @@ import { useWorkspace } from "@/features/workspace/hooks";
 import { useWorkspaceNavigation } from "@/features/workspace/navigation";
 import { hasEverywhere } from "@/features/workspace/permissions";
 import { RolesPanel } from "@/features/roles/components/RolesPanel";
+import { PeoplePanel } from "@/features/onboarding/components/PeoplePanel";
+import { WorkspaceSettingsPanel } from "@/features/onboarding/components/WorkspaceSettingsPanel";
 import type {
   DirectoryPerson,
   Team,
@@ -285,8 +287,12 @@ export function OrganizationPage() {
           {[
             "Org tree",
             "Department tree",
+            "People & onboarding",
             ...(hasEverywhere(state.permissions, "roles.view")
               ? ["Roles & permissions"]
+              : []),
+            ...(hasEverywhere(state.permissions, "settings.view")
+              ? ["Workspace"]
               : []),
           ].map((t) => (
             <button
@@ -335,13 +341,17 @@ export function OrganizationPage() {
           )}
         </div>
       </div>
-      {mode === "Roles & permissions" ? (
+      {mode === "People & onboarding" ? (
+        <PeoplePanel />
+      ) : mode === "Workspace" ? (
+        <WorkspaceSettingsPanel />
+      ) : mode === "Roles & permissions" ? (
         <RolesPanel />
       ) : (
         <section className="panel org-tree-panel">
           <div className="panel-heading">
             <div>
-              <h2>FloData Analytics</h2>
+              <h2>{state.company_name || "Your organization"}</h2>
               <p>
                 {mode === "Org tree"
                   ? "Who reports to whom · click an authorized profile to inspect work"

@@ -75,3 +75,11 @@ def migrate(engine):
             # Tables roles, role_permissions, permission_overrides come from create_all above. The seeded roles
             # are stored, and administrators become super-admins, by permissions.ensure_default_roles at startup.
             conn.execute(text("INSERT INTO schema_migrations(version, description) VALUES(10, 'Editable roles, permissions and super-admins')"))
+        if 12 not in applied:
+            # Tables workspace_settings, invitations, checklist_templates, checklist_template_items, checklists,
+            # checklist_items and offboarding_records come from create_all above. An install that already has people
+            # keeps a sign-up page, now behind approval; a new install is invite-only (set by the setup wizard).
+            if conn.execute(text('SELECT id FROM employees LIMIT 1')).scalar() is not None:
+                conn.execute(text("INSERT INTO workspace_settings(key, organisation_id, value) VALUES('self_registration', 1, 'approval')"))
+                conn.execute(text("INSERT INTO workspace_settings(key, organisation_id, value) VALUES('setup_complete', 1, '1')"))
+            conn.execute(text("INSERT INTO schema_migrations(version, description) VALUES(12, 'Setup wizard, invitations, onboarding checklists and offboarding')"))

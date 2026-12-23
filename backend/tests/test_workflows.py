@@ -77,12 +77,24 @@ def test_registration_is_limited_to_the_company_domain(ctx, monkeypatch):
     import backend.app.core.security as security
     monkeypatch.setattr(security,'ALLOWED_EMAIL_DOMAINS',('flodataanalytics.com',))
     body={'name':'Asha Rao','email':'asha.rao@flodataanalytics.com','password':'long-password-2026'}
+    # Invite-only until the workspace allows sign-ups; then they wait for approval.
+    assert c.post('/api/auth/register',json=body).status_code==403
+    from backend.app.services import workspace_settings
+    with sessions() as db:
+        workspace_settings.put(db,'self_registration','approval'); db.commit()
     for email in ('asha@gmail.com','asha@flodataanalytics.com.evil.io','asha@sub.flodataanalytics.com'):
         assert c.post('/api/auth/register',json=body|{'email':email}).status_code==422, email
     created=c.post('/api/auth/register',json=body|{'email':'Asha.Rao@FloDataAnalytics.com'})
-    assert created.status_code==201, created.text
-    data=created.json()
-    assert data['user']['email']=='asha.rao@flodataanalytics.com' and data['user']['role']=='employee'
+    assert created.status_code==202 and created.json()['pending'], created.text
+    assert c.post('/api/auth/login',json={'email':'asha.rao@flodataanalytics.com','password':body['password']}).status_code==403
+    with sessions() as db:
+        asha=db.scalar(select(Employee).where(Employee.email=='asha.rao@flodataanalytics.com'))
+        assert asha.role=='employee' and not asha.active
+        asha_id=asha.id
+    login(c)
+    assert c.post(f'/api/signups/{asha_id}/approve',json={'team_id':1,'manager_id':1}).status_code==200
+    c.headers.pop('Authorization')
+    data=c.post('/api/auth/login',json={'email':'asha.rao@flodataanalytics.com','password':body['password']}).json()
     assert c.get('/api/auth/me',headers={'Authorization':'Bearer '+data['access_token']}).json()['name']=='Asha Rao'
     assert c.post('/api/auth/register',json=body).status_code==409
     assert c.post('/api/auth/register',json=body|{'email':'short@flodataanalytics.com','password':'short'}).status_code==422

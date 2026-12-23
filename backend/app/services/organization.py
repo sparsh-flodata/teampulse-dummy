@@ -20,6 +20,7 @@ def workspace_state(db, user):
         'directory': directory, 'profile_ids': sorted(scope), 'report_ids': sorted(descendants(db, user.id)) if perms.leads(user, db) else [],
         'can_manage_org': perms.everyone(user, 'org', 'edit', db),
         'permissions': perms.effective(user, db),
+        'company_name': __import__('backend.app.services.workspace_settings', fromlist=['get']).get(db, 'company_name'),
         'roles': [{'key': key, 'name': name, 'assignable': perms.can_assign_role(user, key, db)} for key, name in perms.role_names(db).items()],
         'teams': [{k: getattr(t, k) for k in ('id', 'name', 'parent_id', 'lead_id')} for t in db.scalars(select(Team).where(Team.archived.is_(False)).order_by(Team.name))],
         'employees': [serialize_person(db, p) for p in people if p.id in scope],

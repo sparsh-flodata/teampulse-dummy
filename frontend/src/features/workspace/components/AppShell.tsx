@@ -308,7 +308,7 @@ export function AppShell() {
                         Your team, in sync
                       </>
                     ) : (
-                      "FloData workspace"
+                      `${state.company_name || "Your"} workspace`
                     )}
                   </div>
                   <h1>

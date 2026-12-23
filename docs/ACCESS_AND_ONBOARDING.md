@@ -66,6 +66,27 @@ Each slice is tested and committed on its own.
 6. Onboarding checklists.
 7. Offboarding.
 
+## Status (2026-12-23)
+
+| Slice | State | Where |
+|---|---|---|
+| 1 Permission engine | Built | `core/permissions.py`, `models/access.py` |
+| 2 Role editor | Built | `api/routes/roles.py`, `features/roles/` (Organization → Roles & permissions) |
+| 3 Employee database | Built by the talent-pool work (`docs/TALENT_POOL.md`, workstream A) | `services/employee_db.py`, `api/routes/employee_db.py` |
+| 4 Setup, invites, sign-in | Built | `services/setup.py`, `services/lifecycle.py`, `services/mailer.py`, `services/workspace_settings.py`, `api/routes/setup.py`, `api/routes/onboarding.py`; web: login page, Organization → People & onboarding, Organization → Workspace |
+| 5 Bulk import | Built | `services/people_import.py` (CSV, and XLSX through the standard library) |
+| 6 Onboarding checklists | Built | `services/checklists.py`, `models/onboarding.py` |
+| 7 Offboarding | Built | `services/offboarding.py`; web: Edit reporting → Offboard… |
+
+Shared rules between this work and the talent pool:
+
+- The lifecycle status lives in `EmployeeRecord.status` and is written only through `employee_db.set_status(db, employee_id, status, end_date=None)`. This work calls it through `services/lifecycle.set_status`, which does nothing until that module exists.
+- Account access is `Employee.active`. People who are awaiting approval, invited or gone have `active = False`. An invited super-admin is inactive until they accept, so "active super-admin" means "activated".
+- Daily check-ins skip people whose status is Onboarding or On leave, or who have a started, unfinished checklist (`lifecycle.checkins_paused`).
+- Migration 12 belongs to this work, and 11 to the talent pool. Upgraded installs keep a sign-up page, behind approval. New installs are invite-only.
+
+Email is sent only when SMTP is set in Organization → Workspace. Without it, every invitation is a link to copy. Google sign-in needs an OAuth client ID. No AI provider is used by any of this.
+
 ## Open doubts to walk through after building
 
 - Onboarding checklists: what they are for and what each user sees, with an example.

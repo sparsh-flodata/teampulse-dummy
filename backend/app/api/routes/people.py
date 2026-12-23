@@ -34,7 +34,7 @@ def add_employee(body: EmployeeCreate, user: Employee = Depends(current_user), d
         raise HTTPException(422, 'Choose an existing role.')
     if not perms.can_assign_role(user, body.role, db):
         raise HTTPException(403, 'You can only give roles whose permissions you hold yourself.')
-    require_allowed_email(body.email)
+    require_allowed_email(body.email, db)
     if find_employee_by_email(db, body.email):
         raise HTTPException(409, 'An account with this email already exists.')
     data = body.model_dump(exclude={'password', 'manager_id'})

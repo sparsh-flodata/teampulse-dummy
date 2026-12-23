@@ -4,6 +4,8 @@ import { ShieldCheck } from "lucide-react";
 import { FormError, Modal, SubmitButton } from "@/components/ui";
 import { bind, errorMessage } from "@/lib/forms";
 import { useWorkspaceMutation } from "@/features/workspace/hooks";
+import { hasEverywhere } from "@/features/workspace/permissions";
+import { OffboardDialog } from "@/features/onboarding/components/OffboardDialog";
 import type {
   DirectoryPerson,
   WorkspaceState,
@@ -46,6 +48,9 @@ export function ReportingForm({
       }
     },
   });
+  const [offboarding, setOffboarding] = useState(false);
+  if (offboarding)
+    return <OffboardDialog personId={person.id} onClose={onClose} />;
   return (
     <Modal
       title={"Edit " + person.name}
@@ -141,6 +146,17 @@ export function ReportingForm({
         </p>
         <FormError message={error} />
         <div className="form-actions">
+          {hasEverywhere(state.permissions, "employees.delete") &&
+            person.active &&
+            person.id !== state.user.id && (
+              <button
+                type="button"
+                className="button danger"
+                onClick={() => setOffboarding(true)}
+              >
+                Offboard…
+              </button>
+            )}
           <button type="button" className="button" onClick={onClose}>
             Cancel
           </button>

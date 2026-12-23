@@ -182,6 +182,8 @@ def run_check_ins(db, at: datetime | None = None) -> int:
     people = list(db.scalars(select(Employee).where(Employee.active.is_(True), Employee.proactive_checkins.is_(True)).order_by(Employee.id)))
     if config.PROACTIVE_PILOT_EMAILS:
         people = [p for p in people if p.email.lower() in config.PROACTIVE_PILOT_EMAILS]
+    from backend.app.services.lifecycle import checkins_paused
+    people = [p for p in people if not checkins_paused(db, p)]  # onboarding or on leave
     for person in people:
         if _paused(person, local.date()):
             continue

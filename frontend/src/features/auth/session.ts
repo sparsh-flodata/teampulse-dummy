@@ -145,9 +145,27 @@ export async function signIn(email: string, password: string) {
   return remember(await authApi.login(email, password));
 }
 
-/** Creates the account, then keeps it signed in like signIn does. */
+/** Asks to join; the account waits for an administrator's approval. Returns the message to show. */
 export async function signUp(name: string, email: string, password: string) {
-  return remember(await authApi.register(name, email, password));
+  return (await authApi.register(name, email, password)).message;
+}
+
+/** Finishes the setup wizard and signs the first super-admin in. */
+export async function finishSetup(body: authApi.SetupInput) {
+  return remember(await authApi.setup(body));
+}
+
+/** Sets a password from an invitation link and signs in. */
+export async function acceptInvite(token: string, password: string) {
+  return remember(await authApi.acceptInvite(token, password));
+}
+
+/** Google sign-in: signs in, or returns the "waiting for approval" message. */
+export async function signInWithGoogle(credential: string) {
+  const result = await authApi.google(credential);
+  if ("pending" in result) return result.message;
+  remember(result);
+  return null;
 }
 
 function remember(result: Awaited<ReturnType<typeof authApi.login>>) {

@@ -1,0 +1,424 @@
+/* People & onboarding, workspace settings, setup wizard and offboarding.
+   Every part sits in a container; tints carry meaning: red = late or rejected, amber = needs a look,
+   green = done, blue/purple = agreed or changed, grey = waiting. */
+
+.button.danger {
+  color: var(--color-late-ink);
+  border-color: color-mix(in oklch, var(--color-late-ink) 35%, transparent);
+}
+
+.button.primary.danger {
+  background: var(--color-late-ink);
+  color: var(--color-on-brand, #fff);
+}
+
+.panel.tone-amber,
+.info-strip.tone-amber,
+.signup-row.tone-amber {
+  background: var(--color-warn-soft);
+  border-color: color-mix(in oklch, var(--color-warn-ink) 25%, transparent);
+}
+
+.panel.tone-green,
+.info-strip.tone-green {
+  background: var(--color-done-soft);
+}
+
+.info-strip.tone-info {
+  background: var(--color-info-soft);
+  margin-top: 0;
+}
+
+.info-strip.tone-info p,
+.info-strip.tone-green p,
+.info-strip.tone-amber p {
+  color: var(--color-ink-2);
+}
+
+.panel-empty {
+  margin: 0;
+  padding: 14px 18px 18px;
+  color: var(--color-muted);
+}
+
+.row-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 8px;
+}
+
+.people-layout {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(380px, 1fr));
+  gap: 16px;
+  align-items: start;
+}
+
+.people-column,
+.workspace-settings,
+.workspace-settings fieldset {
+  display: grid;
+  gap: 16px;
+}
+
+.workspace-settings fieldset {
+  border: 0;
+  margin: 0;
+  padding: 0;
+  min-width: 0;
+}
+
+.settings-body,
+.invite-form,
+.import-body {
+  padding: 14px 18px 18px;
+}
+
+.onboarding-list,
+.invite-list,
+.template-list,
+.signup-list,
+.checklist-list {
+  list-style: none;
+  margin: 0;
+  padding: 6px 12px 12px;
+  display: grid;
+  gap: 6px;
+}
+
+.onboarding-list li,
+.invite-list li,
+.template-list li {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 9px 10px;
+  border: 1px solid var(--color-rule);
+  border-radius: 8px;
+  background: var(--color-surface);
+}
+
+.onboarding-list li > span:first-child,
+.invite-list li > span:first-child,
+.template-list li > span:first-child {
+  display: grid;
+  flex: 1;
+  min-width: 0;
+}
+
+.onboarding-list small,
+.invite-list small,
+.template-list small,
+.signup-row small,
+.checklist-head small,
+.import-table small {
+  display: block;
+  color: var(--color-muted);
+}
+
+.invite-list li.tone-red {
+  background: var(--color-late-soft);
+}
+
+.invite-list li.tone-amber {
+  background: var(--color-warn-soft);
+}
+
+.signup-row {
+  display: grid;
+  gap: 10px;
+  padding: 10px 12px;
+  border: 1px solid var(--color-rule);
+  border-radius: 8px;
+}
+
+.checklist-card {
+  border: 1px solid var(--color-rule);
+  border-radius: 8px;
+  overflow: hidden;
+}
+
+.checklist-card.tone-red {
+  background: var(--color-late-soft);
+}
+
+.checklist-card.tone-green {
+  background: var(--color-done-soft);
+}
+
+.checklist-head {
+  display: flex;
+  width: 100%;
+  align-items: center;
+  gap: 10px;
+  padding: 10px 12px;
+  border: 0;
+  background: none;
+  color: var(--color-ink);
+  text-align: left;
+  cursor: pointer;
+}
+
+.checklist-head > span:nth-child(2) {
+  display: grid;
+  flex: 1;
+}
+
+.checklist-progress {
+  width: 90px;
+  height: 6px;
+  border-radius: 999px;
+  background: var(--color-rule);
+  overflow: hidden;
+}
+
+.checklist-progress span {
+  display: block;
+  height: 100%;
+  background: var(--color-done-ink);
+}
+
+.checklist-body {
+  padding: 0 12px 12px 36px;
+  display: grid;
+  gap: 8px;
+}
+
+.checklist-body ul {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: 4px;
+}
+
+.checklist-body li {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 6px 8px;
+  border-radius: 6px;
+  background: var(--color-surface);
+}
+
+.checklist-body li.done span {
+  text-decoration: line-through;
+  color: var(--color-muted);
+}
+
+.checklist-body li.late {
+  background: var(--color-late-soft);
+}
+
+.checklist-body label {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.checklist-body li small {
+  color: var(--color-muted);
+  white-space: nowrap;
+}
+
+.file-picker {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 12px 14px;
+  border: 1px dashed var(--color-border);
+  border-radius: 8px;
+  background: var(--color-paper-2);
+  cursor: pointer;
+}
+
+.file-picker input {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  opacity: 0;
+}
+
+.import-body {
+  display: grid;
+  gap: 12px;
+}
+
+.import-counts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin: 0;
+}
+
+.import-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 0.86rem;
+}
+
+.import-table th,
+.import-table td {
+  padding: 6px 8px;
+  border-bottom: 1px solid var(--color-rule);
+  text-align: left;
+  vertical-align: top;
+}
+
+.import-table thead th {
+  background: var(--color-paper-2);
+  color: var(--color-muted);
+}
+
+.import-table tr.tone-red {
+  background: var(--color-late-soft);
+}
+
+.import-table tr.tone-green {
+  background: var(--color-done-soft);
+}
+
+.template-editor .chip-picker {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  border: 1px solid var(--color-rule);
+  border-radius: 8px;
+  padding: 8px 10px;
+}
+
+.chip-picker legend {
+  padding: 0 4px;
+  color: var(--color-muted);
+  font-size: 0.84rem;
+}
+
+.chip-picker label {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 3px 9px;
+  border: 1px solid var(--color-rule);
+  border-radius: 999px;
+  cursor: pointer;
+}
+
+.chip-picker label.on {
+  background: var(--color-info-soft);
+  color: var(--color-info-ink);
+}
+
+.chip-picker input {
+  display: none;
+}
+
+.template-items {
+  display: grid;
+  gap: 6px;
+  padding: 10px;
+  border: 1px solid var(--color-rule);
+  border-radius: 8px;
+}
+
+.template-item {
+  display: grid;
+  grid-template-columns:
+    minmax(180px, 2fr) minmax(140px, 1fr) minmax(140px, 1fr)
+    110px 34px;
+  gap: 6px;
+  align-items: center;
+}
+
+.template-item.head {
+  color: var(--color-muted);
+  font-size: 0.82rem;
+}
+
+.offboard-form .panel {
+  margin: 0;
+}
+
+.offboard-list {
+  margin: 0 0 10px;
+  padding-left: 18px;
+}
+
+.offboard-list small {
+  color: var(--color-muted);
+}
+
+.setup-wizard label small {
+  display: block;
+  color: var(--color-muted);
+  font-weight: 400;
+}
+
+.google-signin {
+  display: grid;
+  justify-items: center;
+  gap: 6px;
+  margin-top: 12px;
+}
+
+@media (max-width: 760px) {
+  .template-item {
+    grid-template-columns: 1fr 1fr;
+  }
+}
+
+/* Form fields in these panels look like the app's other forms (.form in base.css). */
+.invite-form label,
+.settings-body label,
+.signup-row .form-grid label,
+.offboard-form label,
+.person-picker {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-8);
+  font-size: var(--text-11);
+  font-weight: var(--weight-medium);
+  color: oklch(43.4% 0.012 40);
+}
+
+.invite-form input:not([type="checkbox"]),
+.invite-form select,
+.settings-body input,
+.settings-body select,
+.signup-row select,
+.offboard-form input,
+.offboard-form select,
+.row-actions > input {
+  border: 1px solid oklch(91.8% 0.007 55);
+  border-radius: var(--radius-6);
+  padding: 9px 11px;
+  min-width: 0;
+  max-width: 100%;
+  font-size: var(--text-12);
+  background: var(--color-surface);
+  color: oklch(37.3% 0.012 40);
+}
+
+.invite-form label.checkbox {
+  flex-direction: row;
+  align-items: center;
+}
+
+.invite-form .row-actions {
+  grid-column: 1 / -1;
+}
+
+.settings-body label > small {
+  font-weight: var(--weight-regular);
+  color: var(--color-muted);
+}
+
+.invite-list li {
+  flex-wrap: wrap;
+}
+
+.invite-list li > .row-actions {
+  flex-basis: 100%;
+  justify-content: flex-start;
+}

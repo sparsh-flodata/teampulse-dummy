@@ -1,42 +1,42 @@
 import { useState } from "react";
 import { useForm } from "@tanstack/react-form";
-import { useNavigate } from "@tanstack/react-router";
-import { ArrowRight, Loader2 } from "lucide-react";
+import { ArrowRight, Hourglass, Loader2 } from "lucide-react";
 import { z } from "zod";
 import { FormError } from "@/components/ui";
 import { bind, errorMessage } from "@/lib/forms";
 import { signUp } from "../session";
 
-/** Company domain for self-registration. The server enforces it; this is for a quick hint. */
+/** Example domain shown in the pilot's demo hints. The server checks the workspace's own domains. */
 export const COMPANY_DOMAIN = "flodataanalytics.com";
 
 const registerSchema = z.object({
   name: z.string().trim().min(2, "Enter your full name."),
-  email: z
-    .email("Enter your work email.")
-    .refine(
-      (e) => e.toLowerCase().endsWith("@" + COMPANY_DOMAIN),
-      `Use your @${COMPANY_DOMAIN} email.`,
-    ),
+  email: z.email("Enter your work email."),
   password: z.string().min(12, "Use at least 12 characters."),
 });
 
 export function RegisterForm() {
-  const navigate = useNavigate();
   const [error, setError] = useState("");
+  const [waiting, setWaiting] = useState("");
   const form = useForm({
     defaultValues: { name: "", email: "", password: "" },
     onSubmit: async ({ value }) => {
       setError("");
       try {
         const { name, email, password } = registerSchema.parse(value);
-        await signUp(name, email, password);
-        await navigate({ to: "/" });
+        setWaiting(await signUp(name, email, password));
       } catch (e) {
         setError(errorMessage(e));
       }
     },
   });
+  if (waiting)
+    return (
+      <div className="info-strip tone-info" role="status">
+        <Hourglass size={16} />
+        <p>{waiting}</p>
+      </div>
+    );
   return (
     <form
       className="form"
@@ -59,7 +59,7 @@ export function RegisterForm() {
               {...bind(f)}
               type="email"
               autoComplete="username"
-              placeholder={"name@" + COMPANY_DOMAIN}
+              placeholder="name@company.com"
               required
             />
           )}
@@ -87,7 +87,7 @@ export function RegisterForm() {
               <Loader2 className="spin" size={17} />
             ) : (
               <>
-                Create account
+                Ask to join
                 <ArrowRight size={17} />
               </>
             )}

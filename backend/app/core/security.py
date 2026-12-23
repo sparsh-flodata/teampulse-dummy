@@ -32,15 +32,17 @@ def token_hash(token: str) -> str:
     return hashlib.sha256(token.encode()).hexdigest()
 
 
-def email_allowed(email: str) -> bool:
-    """True when the address belongs to one of ALLOWED_EMAIL_DOMAINS (exact domain match)."""
+def email_allowed(email: str, db=None) -> bool:
+    """True when the address belongs to an allowed domain (exact match): the workspace setting, else ALLOWED_EMAIL_DOMAINS."""
+    from backend.app.services.workspace_settings import allowed_domains
     local, _, domain = email.strip().lower().rpartition('@')
-    return bool(local) and domain in ALLOWED_EMAIL_DOMAINS
+    return bool(local) and domain in allowed_domains(db)
 
 
-def require_allowed_email(email: str):
-    if not email_allowed(email):
-        allowed = ', '.join('@' + d for d in ALLOWED_EMAIL_DOMAINS)
+def require_allowed_email(email: str, db=None):
+    if not email_allowed(email, db):
+        from backend.app.services.workspace_settings import allowed_domains
+        allowed = ', '.join('@' + d for d in allowed_domains(db))
         raise HTTPException(422, f'Only {allowed} email addresses can be registered.')
 
 

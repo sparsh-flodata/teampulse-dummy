@@ -4,6 +4,7 @@ import { authHandlers } from "./handlers/auth";
 import { coordinationHandlers } from "./handlers/coordination";
 import { workspaceHandlers } from "./handlers/workspace";
 import { roleHandlers } from "./handlers/roles";
+import { onboardingHandlers } from "./handlers/onboarding";
 import { resetMockData } from "./db";
 
 export const worker = setupWorker(
@@ -12,6 +13,7 @@ export const worker = setupWorker(
   ...coordinationHandlers,
   ...attachmentHandlers,
   ...roleHandlers,
+  ...onboardingHandlers,
 );
 
 export async function startMocks() {

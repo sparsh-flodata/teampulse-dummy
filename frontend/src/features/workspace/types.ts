@@ -153,6 +153,8 @@ export type WorkspaceState = {
   can_manage_org: boolean;
   permissions: Permissions;
   roles: RoleOption[];
+  /** The company's name from the setup wizard (empty when not set). */
+  company_name?: string;
   health: HealthSummary;
   employees: Person[];
   projects: Project[];

@@ -1,7 +1,8 @@
 """JWT auth: short-lived access tokens, rotating refresh tokens.
 
 POST /api/auth/login     {email, password}          -> {access_token, refresh_token, expires_in, user}
-POST /api/auth/register  {name, email, password}    -> same as login (allowed email domains only)
+POST /api/auth/register  {name, email, password}    -> 202 {pending: true}: an approver lets them in (allowed domains,
+                                                      and only when the workspace allows sign-ups)
 POST /api/auth/refresh   {refresh_token}            -> {access_token, refresh_token, expires_in}
 POST /api/auth/logout    {refresh_token}            -> {ok: true}
 GET  /api/auth/me        Authorization: Bearer ...  -> Person
@@ -46,32 +47,26 @@ def login(body: Login, request: Request, db: Session = Depends(get_db)):
     throttle(request)
     user = find_employee_by_email(db, body.email)
     valid = verify_password(body.password, user.password_hash if user else DUMMY_HASH)
-    if not user or not valid or not user.active:
+    if not user or not valid:
+        raise HTTPException(401, 'Email or password is incorrect.')
+    if not user.active:
+        from backend.app.services.lifecycle import pending_registration
+        if pending_registration(db, user.id):
+            raise HTTPException(403, 'Your account is waiting for approval by an administrator.')
         raise HTTPException(401, 'Email or password is incorrect.')
     tokens = issue_tokens(db, user)
     db.commit()
     return tokens | {'user': serialize_person(db, user)}
 
 
-@router.post('/api/auth/register', status_code=201)
+@router.post('/api/auth/register', status_code=202)
 def register(body: Register, request: Request, db: Session = Depends(get_db)):
     throttle(request)
-    require_allowed_email(body.email)
-    if find_employee_by_email(db, body.email):
-        raise HTTPException(409, 'An account with this email already exists. Sign in instead.')
-    team = (db.scalar(select(Team).where(Team.name == REGISTRATION_TEAM, Team.archived.is_(False))) if REGISTRATION_TEAM else None) \
-        or db.scalar(select(Team).where(Team.archived.is_(False)).order_by(Team.parent_id.is_not(None), Team.id))
-    if not team:
-        raise HTTPException(503, 'This workspace is not set up yet. Ask an administrator to create a team first.')
-    count = db.scalar(select(Employee.id).order_by(Employee.id.desc())) or 0
-    user = Employee(name=body.name.strip(), email=body.email, password_hash=hash_password(body.password), role='employee',
-                    team_id=team.id, manager_id=None, color=PERSON_COLORS[count % len(PERSON_COLORS)])
-    db.add(user)
-    db.flush()
-    audit(db, user, f'{user.name} registered with {user.email}.')
-    tokens = issue_tokens(db, user)
+    from backend.app.services.lifecycle import register as request_access
+    user = request_access(db, body.name, body.email, body.password)
+    audit(db, user, f'{user.name} asked to join with {user.email}.')
     db.commit()
-    return tokens | {'user': serialize_person(db, user)}
+    return {'pending': True, 'message': 'Thanks. An administrator will approve your account; you can sign in then.'}
 
 
 @router.post('/api/auth/refresh')

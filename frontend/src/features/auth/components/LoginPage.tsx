@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { useQuery } from "@tanstack/react-query";
 import { useForm } from "@tanstack/react-form";
 import { useNavigate } from "@tanstack/react-router";
 import {
@@ -14,9 +15,13 @@ import { FormError, Logo } from "@/components/ui";
 import { bind, errorMessage } from "@/lib/forms";
 import { useSelector } from "@tanstack/react-store";
 import { Link } from "@tanstack/react-router";
-import { signIn } from "../session";
+import { authOptions } from "../api";
+import { signIn, signInWithGoogle } from "../session";
 import { authStore } from "../store";
-import { COMPANY_DOMAIN, RegisterForm } from "./RegisterForm";
+import { AcceptInvite } from "./AcceptInvite";
+import { GoogleButton } from "./GoogleButton";
+import { RegisterForm } from "./RegisterForm";
+import { SetupWizard } from "./SetupWizard";
 
 const loginSchema = z.object({
   email: z.email("Enter your work email."),
@@ -32,13 +37,29 @@ const intro = {
 export function LoginPage({
   mode = "signin",
   email,
+  invite,
 }: {
   mode?: "signin" | "add" | "expired";
   email?: string;
+  /** Token from an invitation link. */
+  invite?: string;
 }) {
   const navigate = useNavigate();
   const [error, setError] = useState("");
   const [creating, setCreating] = useState(false);
+  const options = useQuery({
+    queryKey: ["auth", "options"],
+    queryFn: authOptions,
+    retry: false,
+  }).data;
+  const view = invite
+    ? "invite"
+    : options?.setup_needed
+      ? "setup"
+      : creating
+        ? "creating"
+        : "signin";
+  const company = options?.company_name || "TeamPulse";
   const signedIn = useSelector(
     authStore,
     (s) => Object.keys(s.accounts).length > 0,
@@ -110,14 +131,30 @@ export function LoginPage({
       </div>
       <div className="login-form-wrap">
         <div className="login-form">
-          <span className="eyebrow">Welcome to TeamPulse</span>
-          <h2>{creating ? "Create your account." : "Good to see you."}</h2>
+          <span className="eyebrow">Welcome to {company}</span>
+          <h2>
+            {view === "setup"
+              ? "Set up your workspace."
+              : view === "invite"
+                ? "You're invited."
+                : view === "creating"
+                  ? "Ask to join."
+                  : "Good to see you."}
+          </h2>
           <p>
-            {creating
-              ? `Use your @${COMPANY_DOMAIN} email. You can sign in right after.`
-              : intro[mode]}
+            {view === "setup"
+              ? "A few details, and your team can start."
+              : view === "invite"
+                ? "Choose a password to finish your account."
+                : view === "creating"
+                  ? "Use your work email. An administrator approves new accounts; you can sign in after that."
+                  : intro[mode]}
           </p>
-          {creating ? (
+          {view === "setup" ? (
+            <SetupWizard />
+          ) : view === "invite" && invite ? (
+            <AcceptInvite token={invite} />
+          ) : view === "creating" ? (
             <RegisterForm />
           ) : (
             <form
@@ -171,27 +208,45 @@ export function LoginPage({
               </form.Subscribe>
             </form>
           )}
-          {mode !== "expired" && (
-            <p className="login-switch">
-              {creating ? "Already have an account?" : "New to TeamPulse?"}{" "}
-              <button
-                type="button"
-                className="text-button"
-                onClick={() => {
-                  setError("");
-                  setCreating((c) => !c);
-                }}
-              >
-                {creating ? "Sign in" : "Create an account"}
-              </button>
-            </p>
+          {view === "signin" && options?.google_client_id && (
+            <GoogleButton
+              clientId={options.google_client_id}
+              onCredential={async (credential) => {
+                setError("");
+                try {
+                  const waiting = await signInWithGoogle(credential);
+                  if (waiting) setError(waiting);
+                  else await navigate({ to: "/" });
+                } catch (e) {
+                  setError(errorMessage(e));
+                }
+              }}
+            />
           )}
+          {mode !== "expired" &&
+            (view === "creating" ||
+              (view === "signin" &&
+                options?.self_registration === "approval")) && (
+              <p className="login-switch">
+                {creating ? "Already have an account?" : "New to TeamPulse?"}{" "}
+                <button
+                  type="button"
+                  className="text-button"
+                  onClick={() => {
+                    setError("");
+                    setCreating((c) => !c);
+                  }}
+                >
+                  {creating ? "Sign in" : "Create an account"}
+                </button>
+              </p>
+            )}
           {mode !== "signin" && signedIn && (
             <Link to="/" className="text-button login-back">
               Back to workspace
             </Link>
           )}
-          {!creating && (
+          {view === "signin" && (
             <div className="login-demo">
               <ShieldCheck size={19} />
               <div>
